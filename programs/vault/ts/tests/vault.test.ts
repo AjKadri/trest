@@ -11,7 +11,7 @@ import { makeEnv, newUser, openAndFund, trade, flatten, unwindAndSettle, marketM
 
 const ADVANCE = 40_000_000n;       // $40
 const DEPOSIT = 20_000_000_000n;   // 20 JitoSOL
-const E = { Paused: 6000, AdvanceActive: 6001, OverCap: 6003, OracleStale: 6004, TargetNotMet: 6008, InnerNotAllowed: 6009, NoProfit: 6011, Unauthorized: 6012 };
+const E = { Paused: 6000, AdvanceActive: 6001, OverCap: 6003, OracleStale: 6004, TargetNotMet: 6008, InnerNotAllowed: 6009, NoProfit: 6011, Unauthorized: 6012, BelowMinimum: 6016 };
 const failedWith = (r: V.TxResult, code: number) => !r.ok && (r.err ?? "").includes(`code: ${code}`);
 const bal = (env: Env, ata: any) => V.balanceOf(env.chain, ata);
 const value = (jito: bigint, r: { tl: bigint; supply: bigint }) => (jito * r.tl) / r.supply;
@@ -297,5 +297,41 @@ test("10. paused config blocks new opens; settle and exit still work (simulated 
     await env.mustSend("admin unpauses", [V.setConfigIx(PROGRAM_ID, env.admin.publicKey, { ...CONFIG, paused: false })], [env.admin]);
     await openAndFund(env, c, ADVANCE);
     log("paused: open refused, non-admin config refused, exit + settle worked; unpaused: open works");
+  } finally { env.close(); }
+});
+
+test("11. binding exit quote: if the SOL price moves against the user (simulated: oracle mark +3% in test env), unwind and exit refuse to go below the confirmed minimum and nothing changes", async () => {
+  const env = await makeEnv();
+  try {
+    const u = await newUser(env, DEPOSIT);
+    await openAndFund(env, u, ADVANCE);
+    await losingRoundTrip(env, u, "1"); // USDC alone no longer covers the debt, so the split depends on the price
+    const q = await V.exitQuote(env.chain, u.a, u.user);
+    const minBack = q.jitosolToUser; // the user confirms exactly this quote
+    const snapshot = async () => JSON.stringify({ v: await V.vaultState(env.chain, u.a), c: await V.collateralOf(env.chain, u.a), e: await bal(env, u.a.escrow), uj: await bal(env, u.a.userJito), uu: await bal(env, u.a.userUsdc) }, (_k, x) => (typeof x === "bigint" ? String(x) : x));
+
+    const quotedTicks = env.markTicks();
+    env.moveMark(1.03); // SOL up 3%: the USDC buys back less SOL, so more JitoSOL would go to the pool
+    const q2 = await V.exitQuote(env.chain, u.a, u.user);
+    assert.ok(q2.jitosolToUser < minBack, "the move is against the user");
+    const before = await snapshot();
+    const r1 = await env.send("unwind(exit) below minimum", [await V.unwindIx(env.chain, u.a, u.user.publicKey, "exit", minBack)], [u.user]);
+    assert.ok(failedWith(r1, E.BelowMinimum), r1.err);
+    assert.equal(await snapshot(), before, "unwind refused: nothing changed (still in Phoenix, delegate intact)");
+
+    // Even if unwound at a good price, the payout re-checks the minimum.
+    env.setMarkTicks(quotedTicks);
+    await env.mustSend("unwind(exit) at the quoted price", [await V.unwindIx(env.chain, u.a, u.user.publicKey, "exit", minBack)], [u.user]);
+    env.moveMark(1.03);
+    const before2 = await snapshot();
+    const r2 = await env.send("exit below minimum", [V.exitIx(u.a, minBack)], [u.user]);
+    assert.ok(failedWith(r2, E.BelowMinimum), r2.err);
+    assert.equal(await snapshot(), before2, "exit refused: nothing changed");
+
+    env.setMarkTicks(quotedTicks); // price back: the confirmed minimum is met
+    const uj0 = await bal(env, u.a.userJito);
+    await env.mustSend("exit at the quoted price", [V.exitIx(u.a, minBack)], [u.user]);
+    assert.ok((await bal(env, u.a.userJito)) - uj0 >= minBack, "received at least the confirmed minimum");
+    log(`confirmed min ${sol(minBack)} JitoSOL; after +3%: quote ${sol(q2.jitosolToUser)} -> unwind and exit refused, state unchanged; back at the quoted price: exit paid >= min`);
   } finally { env.close(); }
 });

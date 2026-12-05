@@ -88,7 +88,17 @@ export async function makeEnv() {
   /** Simulate staking rewards: grow the pool's SOL-per-JitoSOL rate by `bps` basis points. */
   const growRate = async (bps: bigint) => { const { tl } = await stakeRate(); setStakeTotal(tl + (tl * bps) / 10_000n); };
 
-  const env = { svm, chain, admin, onboarder, fund, setToken, setTokenAt, send, mustSend, setTime, baseTs, stakeRate, setStakeTotal, growRate, slot,
+  /** Simulate a SOL price move (test env only): scale the cloned oracle's SOL mark price. */
+  const markTicks = () => Buffer.from((svm.getAccount(address(V.ORACLE.toBase58())) as any).data).readBigUInt64LE(88);
+  const setMarkTicks = (ticks: bigint) => {
+    const a = svm.getAccount(address(V.ORACLE.toBase58())) as any;
+    const d = Buffer.from(a.data);
+    d.writeBigUInt64LE(ticks, 88);
+    set(V.ORACLE, d, V.PHOENIX, Number(a.lamports));
+  };
+  const moveMark = (factor: number) => setMarkTicks(BigInt(Math.round(Number(markTicks()) * factor)));
+
+  const env = { svm, chain, admin, onboarder, fund, setToken, setTokenAt, send, mustSend, setTime, baseTs, stakeRate, setStakeTotal, growRate, moveMark, markTicks, setMarkTicks, slot,
     close: () => chain.stopShim() };
   return env;
 }

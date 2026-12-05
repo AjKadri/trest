@@ -22,12 +22,12 @@
 //!                   user(s) config vault(w) authority(w) pool pool_usdc(w) authority_usdc(w) sub0 sub1 token, rest
 //!   4 WithdrawProfit{inner}
 //!                   user(s) vault(w) authority(w) authority_usdc(w) user_usdc(w) sub0 sub1 token, rest
-//!   5 Unwind        {mode u8: 1 settle, 2 exit; inner}
-//!                   caller(s) vault(w) authority(w) authority_usdc sub0 sub1 stake_pool, rest
+//!   5 Unwind        {mode u8: 1 settle, 2 exit; min_jitosol_back u64 (exit; 0 = none); inner}
+//!                   caller(s) vault(w) authority(w) authority_usdc sub0 sub1 stake_pool config oracle, rest
 //!   6 Settle        {}
 //!                   caller(s) vault(w) authority authority_usdc(w) user_usdc(w) escrow(w) user_jitosol(w)
 //!                   pool_jitosol(w) stake_pool token
-//!   7 Exit          {}
+//!   7 Exit          {min_jitosol_back u64 (optional; 0 or absent = no minimum)}
 //!                   user(s) config vault(w) authority authority_usdc(w) user_usdc(w) pool_usdc(w) escrow(w)
 //!                   user_jitosol(w) pool_jitosol(w) stake_pool oracle token
 //!   8 ExitQuote     {} read-only view, result in return data (see `ExitSplit::to_bytes`)
@@ -114,6 +114,8 @@ pub enum VaultError {
     QuoteExpired,
     ZeroAmount,
     BadConfig,
+    /// Early exit would return less JitoSOL than the user's confirmed minimum (the price moved against them).
+    BelowMinimum,
 }
 impl From<VaultError> for ProgramError {
     fn from(e: VaultError) -> Self {
@@ -395,7 +397,7 @@ pub fn process_instruction(program_id: &Pubkey, accounts: &[AccountInfo], data: 
         4 => withdraw_profit(program_id, accounts, &mut cur),
         5 => unwind(program_id, accounts, &mut cur),
         6 => settle(program_id, accounts),
-        7 => exit(program_id, accounts),
+        7 => exit(program_id, accounts, &mut cur),
         8 => exit_quote(program_id, accounts),
         _ => Err(ProgramError::InvalidInstructionData),
     }
@@ -533,8 +535,9 @@ fn withdraw_profit(program_id: &Pubkey, acc: &[AccountInfo], cur: &mut Cursor) -
 /// Withdraw everything from Phoenix into the authority's USDC account and revoke the delegate.
 /// mode 1 (settle): anyone, once the target is met. mode 2 (exit): the user, any time.
 fn unwind(program_id: &Pubkey, acc: &[AccountInfo], cur: &mut Cursor) -> ProgramResult {
-    let [caller, vault, authority, auth_usdc, sub0, sub1, stake_pool, rest @ ..] = acc else { return Err(ProgramError::NotEnoughAccountKeys) };
+    let [caller, vault, authority, auth_usdc, sub0, sub1, stake_pool, config, oracle, rest @ ..] = acc else { return Err(ProgramError::NotEnoughAccountKeys) };
     let mode = cur.u8()?;
+    let min_back = cur.u64()?; // exit only: binding minimum JitoSOL back, checked before anything leaves Phoenix
     let mut v = load_vault(program_id, vault)?;
     req!(caller.is_signer, VaultError::Unauthorized, "caller must sign");
     req!(v.status == ST_ACTIVE, VaultError::WrongStatus, "no active advance");
@@ -548,6 +551,12 @@ fn unwind(program_id: &Pubkey, acc: &[AccountInfo], cur: &mut Cursor) -> Program
     let (c0, f0, _) = trader(sub0, authority.key, 0)?;
     let (c1, f1, _) = trader(sub1, authority.key, 1)?;
     req!(f0 && f1, VaultError::NotFlat, "close the position first");
+    if mode == 2 && min_back > 0 {
+        let cfg = load_config(program_id, config)?;
+        let (tl, s) = stake_rate(stake_pool)?;
+        let x = exit_split(&v, collateral(c0) + collateral(c1) + usdc_before, oracle_price(oracle, cfg.max_age_ms)?, tl, s);
+        req!(x.jitosol_to_user >= min_back, VaultError::BelowMinimum, "exit would return {} JitoSOL, below your minimum {}", x.jitosol_to_user, min_back);
+    }
     run_inner(cur, rest, &[Allowed::PxChildToParent, Allowed::PxWithdraw, Allowed::TokenApprove, Allowed::EmberWithdraw, Allowed::PxDelegate, Allowed::PxSync],
         authority.key, &[b"authority", v.user.as_ref(), &[v.auth_bump]])?;
     let (c0a, _, _) = trader(sub0, authority.key, 0)?;
@@ -592,8 +601,9 @@ fn settle(program_id: &Pubkey, acc: &[AccountInfo]) -> ProgramResult {
 }
 
 /// Early exit: USDC repays the pool first, any SOL-terms debt left comes out of the escrow.
-fn exit(program_id: &Pubkey, acc: &[AccountInfo]) -> ProgramResult {
+fn exit(program_id: &Pubkey, acc: &[AccountInfo], cur: &mut Cursor) -> ProgramResult {
     let [user, config, vault, authority, auth_usdc, user_usdc, pool_usdc, escrow, user_jito, pool_jito, stake_pool, oracle, token, ..] = acc else { return Err(ProgramError::NotEnoughAccountKeys) };
+    let min_back = cur.u64().unwrap_or(0); // optional: binding minimum JitoSOL back from the confirmed quote
     let cfg = load_config(program_id, config)?;
     let mut v = load_vault(program_id, vault)?;
     req!(user.is_signer && *user.key == v.user, VaultError::Unauthorized, "user must sign");
@@ -609,6 +619,7 @@ fn exit(program_id: &Pubkey, acc: &[AccountInfo]) -> ProgramResult {
     let (tl, s) = stake_rate(stake_pool)?;
     let price = if v.status == ST_DEPOSITED { v.price } else { oracle_price(oracle, cfg.max_age_ms)? };
     let x = exit_split(&v, usdc, price, tl, s);
+    req!(x.jitosol_to_user >= min_back, VaultError::BelowMinimum, "exit would return {} JitoSOL, below your minimum {}", x.jitosol_to_user, min_back);
     let aseeds: &[&[u8]] = &[b"authority", v.user.as_ref(), &[v.auth_bump]];
     let vseeds: &[&[u8]] = &[b"vault", v.user.as_ref(), &[v.bump]];
     token_transfer(auth_usdc, pool_usdc, authority, token, x.usdc_to_pool, aseeds)?;

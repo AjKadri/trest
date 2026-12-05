@@ -229,7 +229,8 @@ export async function withdrawProfitIx(chain: Chain, a: Addrs, profit: bigint, a
   });
 }
 
-export async function unwindIx(chain: Chain, a: Addrs, caller: PublicKey, mode: "settle" | "exit") {
+/** minJitosolBack (exit only): binding minimum from the confirmed quote; the program refuses before anything moves. */
+export async function unwindIx(chain: Chain, a: Addrs, caller: PublicKey, mode: "settle" | "exit", minJitosolBack = 0n) {
   const px = phoenix(chain);
   const auth = a.authority.toBase58() as any;
   const { total } = await collateralOf(chain, a);
@@ -240,8 +241,8 @@ export async function unwindIx(chain: Chain, a: Addrs, caller: PublicKey, mode: 
   const enc = encodeInner(inner, [caller]);
   return new TransactionInstruction({
     programId: a.programId,
-    keys: [s(caller, false), w(a.vault), w(a.authority), w(a.authUsdc), r(a.sub0), r(a.sub1), r(STAKE_POOL), ...enc.rest],
-    data: Buffer.concat([Buffer.from([5, mode === "settle" ? 1 : 2]), enc.data]),
+    keys: [s(caller, false), w(a.vault), w(a.authority), w(a.authUsdc), r(a.sub0), r(a.sub1), r(STAKE_POOL), r(a.config), r(ORACLE), ...enc.rest],
+    data: Buffer.concat([Buffer.from([5, mode === "settle" ? 1 : 2]), u64b(minJitosolBack), enc.data]),
   });
 }
 
@@ -250,10 +251,10 @@ export function settleIx(a: Addrs, caller: PublicKey) {
     keys: [s(caller, false), w(a.vault), r(a.authority), w(a.authUsdc), w(a.userUsdc), w(a.escrow), w(a.userJito), w(a.poolJito), r(STAKE_POOL), r(TOKEN)],
     data: Buffer.from([6]) });
 }
-export function exitIx(a: Addrs) {
+export function exitIx(a: Addrs, minJitosolBack = 0n) {
   return new TransactionInstruction({ programId: a.programId,
     keys: [s(a.user, false), r(a.config), w(a.vault), r(a.authority), w(a.authUsdc), w(a.userUsdc), w(a.poolUsdc), w(a.escrow), w(a.userJito), w(a.poolJito), r(STAKE_POOL), r(ORACLE), r(TOKEN)],
-    data: Buffer.from([7]) });
+    data: Buffer.concat([Buffer.from([7]), u64b(minJitosolBack)]) });
 }
 export function exitQuoteIx(a: Addrs) {
   return new TransactionInstruction({ programId: a.programId,
