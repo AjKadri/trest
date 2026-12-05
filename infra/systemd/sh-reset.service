@@ -1,0 +1,9 @@
+[Unit]
+Description=Solana Hack: daily fork reset
+
+[Service]
+Type=oneshot
+ExecStart=/opt/solana-hack/infra/reset.sh
+StandardOutput=append:/var/lib/solana-hack/logs/reset.log
+StandardError=append:/var/lib/solana-hack/logs/reset.log
+TimeoutStartSec=600

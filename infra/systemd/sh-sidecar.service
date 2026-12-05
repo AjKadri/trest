@@ -1,0 +1,14 @@
+[Unit]
+Description=Solana Hack: oracle sidecar (copies Phoenix oracle state mainnet -> fork)
+After=sh-fork.service
+
+[Service]
+Type=simple
+EnvironmentFile=/opt/solana-hack/infra/config.env
+EnvironmentFile=/opt/solana-hack/.env
+ExecStart=/usr/bin/node /opt/solana-hack/infra/sidecar.mjs
+Restart=always
+RestartSec=5
+MemoryMax=200M
+StandardOutput=append:/var/lib/solana-hack/logs/sidecar.log
+StandardError=append:/var/lib/solana-hack/logs/sidecar.log

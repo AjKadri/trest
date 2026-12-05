@@ -1,0 +1,14 @@
+[Unit]
+Description=Solana Hack: Surfpool mainnet fork (started by boot.sh)
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/opt/solana-hack/infra/start-fork.sh
+# No auto-restart: a restarted fork is blank and needs boot.sh setup. /health goes red instead.
+Restart=no
+KillMode=control-group
+TimeoutStopSec=30
+MemoryMax=1500M
+StandardOutput=append:/var/lib/solana-hack/logs/fork.out
+StandardError=append:/var/lib/solana-hack/logs/fork.out

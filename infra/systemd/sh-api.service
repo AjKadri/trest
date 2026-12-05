@@ -1,0 +1,16 @@
+[Unit]
+Description=Solana Hack: public gateway (/health, /api/provision, filtered RPC proxy)
+After=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+EnvironmentFile=/opt/solana-hack/infra/config.env
+WorkingDirectory=/opt/solana-hack/api
+ExecStart=/usr/bin/node /opt/solana-hack/api/server.mjs
+Restart=always
+RestartSec=3
+MemoryMax=300M
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes

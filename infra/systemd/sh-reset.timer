@@ -1,0 +1,9 @@
+[Unit]
+Description=Solana Hack: reset the fork daily at 00:00 UTC
+
+[Timer]
+OnCalendar=*-*-* 00:00:00 UTC
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

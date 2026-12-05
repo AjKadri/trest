@@ -1,0 +1,69 @@
+// Fork setup, run by boot.sh right after Surfpool starts.
+//  1. Load Phoenix (program, global config, perp asset map, SOL-PERP market) into the fork.
+//  2. FORK-ONLY: clone Phoenix's onboarder permission record to our onboarder key.
+//  3. Create and fund the advance pool wallet with fork USDC.
+//  4. Hook: deploy the vault program (filled in by M1).
+import { getAddressEncoder, getProgramDerivedAddress, getUtf8Encoder, address } from "@solana/kit";
+import { fetchGlobalConfiguration, fetchPerpAssetMap, decodePermission } from "@ellipsis-labs/rise";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { PublicKey } from "@solana/web3.js";
+import { existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { cheat, fetchRaw, localRpc, loadOrCreateKey, writeStatus, j, PHOENIX, GLOBAL_CONFIG, RISK_AUTHORITY, REAL_ONBOARDER_PERMISSION, USDC } from "./lib.ts";
+
+const log = (...a: unknown[]) => console.log(new Date().toISOString(), "setup:", ...a);
+const t0 = Date.now();
+const fetcher = { fetchAccount: async (a: any) => ({ data: new Uint8Array((await fetchRaw(String(a))).data) }) };
+
+// 1. Load Phoenix.
+const prog: any = await localRpc("getAccountInfo", [PHOENIX, { encoding: "base64", dataSlice: { offset: 0, length: 0 } }]);
+if (!prog?.value?.executable) throw new Error("Phoenix program not loaded");
+const gc: any = await fetchGlobalConfiguration({ client: fetcher as any, address: address(GLOBAL_CONFIG) });
+const pam: any = await fetchPerpAssetMap({ client: fetcher as any, address: gc.perpAssetMapKey });
+const entries: any[] = pam.metadata.entries ?? pam.metadata;
+const sym = (e: any) => String(e.key ?? e[0] ?? "").replace(/\0/g, "");
+const sol = entries.find((e: any) => sym(e) === "SOL");
+if (!sol) throw new Error("SOL not in perp asset map");
+const solMarket = String((sol.value ?? sol[1]).staticMarketParams.marketAccount);
+const book = await fetchRaw(solMarket);
+if (book.owner !== PHOENIX) throw new Error(`SOL market owner ${book.owner}`);
+writeStatus("markets", { phoenix: PHOENIX, globalConfig: GLOBAL_CONFIG, perpAssetMap: String(gc.perpAssetMapKey), solPerpMarket: solMarket, markets: entries.length });
+log(`phoenix loaded: ${entries.length} markets, SOL-PERP ${solMarket} (${book.data.length} bytes)`);
+
+// 2. FORK-ONLY onboarding workaround. On mainnet, Phoenix's own onboarder approves traders; on the fork
+//    we copy its permission record to a PDA for our own onboarder key so we can approve test traders.
+const onboarder = loadOrCreateKey("fork-onboarder");
+await cheat("surfnet_setAccount", [onboarder.publicKey.toBase58(), { lamports: 10_000_000_000 }]);
+const realPerm = await fetchRaw(REAL_ONBOARDER_PERMISSION);
+const [permAddr, bump] = await getProgramDerivedAddress({
+  programAddress: address(PHOENIX),
+  seeds: [getUtf8Encoder().encode("permission"), getAddressEncoder().encode(address(RISK_AUTHORITY)), getAddressEncoder().encode(address(onboarder.publicKey.toBase58()))],
+});
+const data = Buffer.from(realPerm.data);
+onboarder.publicKey.toBuffer().copy(data, 40); // delegated key
+data[72] = bump;
+await cheat("surfnet_setAccount", [permAddr, { lamports: Number(realPerm.lamports), owner: PHOENIX, data: data.toString("hex"), executable: false }]);
+const perm: any = decodePermission(new Uint8Array((await fetchRaw(permAddr)).data));
+log(`FORK-ONLY onboarding workaround: copied Phoenix onboarder permission to ${permAddr} for onboarder ${onboarder.publicKey.toBase58()} (never valid on mainnet)`);
+log("permission", j(perm).slice(0, 300));
+
+// 3. Advance pool wallet, funded with fork USDC.
+const pool = loadOrCreateKey("advance-pool");
+const poolUsdc = BigInt(process.env.POOL_USDC ?? "100000") * 1_000_000n;
+await cheat("surfnet_setAccount", [pool.publicKey.toBase58(), { lamports: 1_000_000_000 }]);
+await cheat("surfnet_setTokenAccount", [pool.publicKey.toBase58(), USDC, { amount: Number(poolUsdc) }]);
+const poolAta = getAssociatedTokenAddressSync(new PublicKey(USDC), pool.publicKey).toBase58();
+const bal: any = await localRpc("getTokenAccountBalance", [poolAta]);
+writeStatus("pool", { address: pool.publicKey.toBase58(), usdcAta: poolAta, seededUsdc: Number(poolUsdc / 1_000_000n), onboarder: onboarder.publicKey.toBase58(), onboarderPermission: permAddr });
+log(`advance pool ${pool.publicKey.toBase58()} USDC=${bal.value.uiAmountString}`);
+
+// 4. Vault program deploy hook (M1). Executable infra/hooks/deploy-vault.sh if present.
+const hook = new URL("../hooks/deploy-vault.sh", import.meta.url).pathname;
+if (existsSync(hook)) {
+  log("running vault deploy hook");
+  const r = spawnSync(hook, { stdio: "inherit" });
+  if (r.status !== 0) throw new Error(`deploy-vault hook failed (${r.status})`);
+} else {
+  log("vault deploy hook: none yet (M1)");
+}
+log(`done in ${((Date.now() - t0) / 1000).toFixed(1)}s`);

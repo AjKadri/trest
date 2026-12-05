@@ -1,0 +1,20 @@
+# Secrets and private notes
+.env
+*.env
+!*.env.example
+HANDOFF.md
+BUILD-PLAN.md
+fork-test/
+
+# Local config (host names, paths)
+infra/config.env
+
+# Build and runtime output
+node_modules/
+bin/
+logs/
+*.log
+*.pid
+keys/
+*.keypair.json
+.DS_Store

@@ -1,0 +1,15 @@
+{
+  "name": "fork-tools",
+  "private": true,
+  "type": "module",
+  "description": "Fork setup and Phoenix checks (run on the server, against the local fork).",
+  "dependencies": {
+    "@ellipsis-labs/rise": "^0.13.0",
+    "@solana/kit": "^8.6.0",
+    "@solana/spl-stake-pool": "^1.1.8",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.99.0",
+    "bs58": "^6.0.0",
+    "tsx": "^4.23.15"
+  }
+}

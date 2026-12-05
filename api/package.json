@@ -1,0 +1,15 @@
+{
+  "name": "fork-api",
+  "private": true,
+  "type": "module",
+  "description": "Public gateway: /health, /api/provision and a filtered RPC/WebSocket proxy to the fork.",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@ellipsis-labs/rise": "^0.13.0",
+    "@solana/kit": "^8.6.0",
+    "@solana/web3.js": "^1.99.0",
+    "ws": "^8.18.0"
+  }
+}

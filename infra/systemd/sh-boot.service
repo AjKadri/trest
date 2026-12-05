@@ -1,0 +1,14 @@
+[Unit]
+Description=Solana Hack: boot the fork after a server restart
+After=network-online.target caddy.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/solana-hack/infra/boot.sh
+StandardOutput=append:/var/lib/solana-hack/logs/boot.log
+StandardError=append:/var/lib/solana-hack/logs/boot.log
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target
