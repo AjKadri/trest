@@ -46,7 +46,7 @@ export default function App() {
     finally { setBusy(null); }
   }, []);
   useEffect(() => { if (!wallet) { const w = newWallet(); setWallet(w); provision(w); } else if (!wallet.provisioned) provision(wallet); }, []); // eslint-disable-line
-  const startOver = () => { clearWallet(); setSt(null); setResetSeen(false); setError(null); const w = newWallet(); setWallet(w); provision(w); };
+  const startOver = () => { clearWallet(); setSt(null); setResetSeen(false); setError(null); setExitResult(null); const w = newWallet(); setWallet(w); provision(w); };
 
   // ---------------------------------------------------------------- transactions
   const toast = (t: Omit<Toast, "id">) => { const id = ++toastId.current; setToasts((x) => [...x.slice(-2), { ...t, id }]); return id; };
