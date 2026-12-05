@@ -175,3 +175,12 @@ h2 { font-size: clamp(30px, 4.6vw, 54px); line-height: 1.02; letter-spacing: -0.
   .hv-arrow { width: 48px; }
   .hv-trade { min-width: 0; padding: 16px; } .hv-trade .big2 { font-size: 24px; }
 }
+
+/* Contrast (WCAG AA): no opacity-faded text; inactive steps use the muted ink colour instead. */
+.bstake .s { opacity: 1; color: #cfc8b9; }
+.btrade .s { opacity: 1; color: var(--reward-ink); }
+.bstake .k { opacity: 1; color: #e7e1d4; }
+.howstep { opacity: 1; }
+.howstep:not(.on) h3, .howstep:not(.on) p, .howstep:not(.on) .n { color: var(--muted); }
+.hv .k { opacity: 1; }
+.hv-stake .k { color: #e7e1d4; }
