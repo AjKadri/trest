@@ -1,6 +1,6 @@
 // Public gateway for the fork. Listens on 127.0.0.1:API_PORT behind Caddy (HTTPS).
 //   GET  /health          fork, Phoenix, oracle, sidecar and pool status as JSON
-//   POST /api/provision   {pubkey} -> funds 0.5 SOL + 20 JitoSOL on the fork (cheatcodes, localhost only)
+//   POST /api/provision   {pubkey} -> funds 25.5 SOL (25 to deposit + 0.5 for fees) + 20 JitoSOL on the fork (cheatcodes, localhost only)
 //   POST /api/onboard     {pubkey} -> FORK-ONLY: our onboarder key approves the vault's Phoenix account for this
 //                         wallet (on mainnet this is Phoenix's own onboarding). Signs only that one instruction.
 //   POST /  (any path)    JSON-RPC proxy to the fork, standard read/send methods only (no surfnet_* cheatcodes)
@@ -15,7 +15,7 @@ const PORT = Number(process.env.API_PORT ?? 8861);
 const FORK = `http://127.0.0.1:${process.env.FORK_PORT ?? 8899}`;
 const FORK_WS = `ws://127.0.0.1:${process.env.FORK_WS_PORT ?? 8900}`;
 const STATUS = `${process.env.STATE_DIR ?? "/var/lib/solana-hack"}/status`;
-const PROVISION_LAMPORTS = Number(process.env.PROVISION_SOL_LAMPORTS ?? 500_000_000);
+const PROVISION_LAMPORTS = Number(process.env.PROVISION_SOL_LAMPORTS ?? 25_500_000_000);
 const PROVISION_JITOSOL = Number(process.env.PROVISION_JITOSOL ?? 20);
 const JITOSOL = "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn";
 const PHOENIX = "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih";
@@ -205,6 +205,33 @@ async function onboard(req, res, ip) {
   }
 }
 
+// ---------- projection data (read-only, real mainnet history) ----------
+// JitoSOL's daily APY from DeFiLlama's yields API (pool = Jito liquid staking, JitoSOL). Cached 6 h.
+const LLAMA_POOL = "0e7d0722-9054-4907-8593-567b353c0900";
+let projectionCache = { at: 0, body: null };
+async function projection() {
+  if (projectionCache.body && Date.now() - projectionCache.at < 6 * 3600_000) return projectionCache.body;
+  const r = await fetch(`https://yields.llama.fi/chart/${LLAMA_POOL}`, { signal: AbortSignal.timeout(20_000) });
+  const rows = ((await r.json()).data ?? []).filter((x) => typeof x.apy === "number").map((x) => ({ date: x.timestamp.slice(0, 10), apy: +x.apy.toFixed(3) }));
+  const year = rows.slice(-365);
+  const avg = (a) => a.reduce((s, x) => s + x.apy, 0) / a.length;
+  const rolling = [];
+  for (let i = 30; i <= year.length; i++) rolling.push(avg(year.slice(i - 30, i)));
+  const body = {
+    source: "DeFiLlama yields API, JitoSOL (Jito liquid staking) daily APY",
+    sourceUrl: `https://defillama.com/yields/pool/${LLAMA_POOL}`,
+    fetchedAt: new Date().toISOString(),
+    from: year[0]?.date, to: year[year.length - 1]?.date,
+    latestApy: year[year.length - 1]?.apy,
+    avgApy12m: +avg(year).toFixed(3),
+    low30dAvgApy: +Math.min(...rolling).toFixed(3),
+    high30dAvgApy: +Math.max(...rolling).toFixed(3),
+    series: year,
+  };
+  projectionCache = { at: Date.now(), body };
+  return body;
+}
+
 let healthCache = { at: 0, body: null };
 
 // ---------- trade check ----------
@@ -341,6 +368,11 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/provision") {
       if (req.method !== "POST") return json(res, 405, { error: "POST only" });
       return await provision(req, res, ip);
+    }
+    if (url.pathname === "/api/projection" && req.method === "GET") {
+      if (!healthLimit(ip)) return json(res, 429, { error: "rate limited" });
+      try { return json(res, 200, await projection(), { "cache-control": "public, max-age=3600" }); }
+      catch { return json(res, 502, { error: "projection data unavailable right now" }); }
     }
     if (url.pathname === "/api/onboard") {
       if (req.method !== "POST") return json(res, 405, { error: "POST only" });

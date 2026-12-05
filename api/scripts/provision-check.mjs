@@ -18,6 +18,6 @@ const sol = (await conn.getBalance(kp.publicKey)) / 1e9;
 const toks = await conn.getParsedTokenAccountsByOwner(kp.publicKey, { mint: JITOSOL });
 const jito = toks.value.reduce((s, a) => s + a.account.data.parsed.info.tokenAmount.uiAmount, 0);
 console.log("via public proxy:", JSON.stringify({ rpc: BASE, pubkey, sol, jitosol: jito, jitosolAccount: toks.value[0]?.pubkey.toBase58() }));
-const pass = r.status === 200 && sol === 0.5 && jito === 20;
-console.log(pass ? "PASS: 0.5 SOL and 20 JitoSOL present" : "FAIL");
+const pass = r.status === 200 && sol === 25.5 && jito === 20;
+console.log(pass ? "PASS: 25.5 SOL (25 + 0.5 for fees) and 20 JitoSOL present" : "FAIL");
 process.exit(pass ? 0 : 1);
