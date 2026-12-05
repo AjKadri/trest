@@ -195,9 +195,10 @@ export async function fundIx(chain: Chain, a: Addrs, advanceUsdc: bigint) {
 }
 
 /** The user (trading delegate) places a market order on the vault's isolated subaccount. */
-export async function delegateMarketOrderIxs(chain: Chain, a: Addrs, side: "buy" | "sell", sol: string) {
+/** priceLimitUsd: worst acceptable price (slippage protection). The order fills fully within it or not at all. */
+export async function delegateMarketOrderIxs(chain: Chain, a: Addrs, side: "buy" | "sell", sol: string, priceLimitUsd?: number) {
   const px = phoenix(chain);
-  const packet = await px.orderPackets.buildMarketOrderPacket({ symbol: "SOL", side: side === "buy" ? Side.Bid : Side.Ask, baseUnits: sol });
+  const packet = await px.orderPackets.buildMarketOrderPacket({ symbol: "SOL", side: side === "buy" ? Side.Bid : Side.Ask, baseUnits: sol, ...(priceLimitUsd ? { priceLimitUsd: priceLimitUsd.toFixed(2) } : {}) });
   return web3(px.ixs.buildPlaceMarketOrder({ authority: a.authority.toBase58(), positionAuthority: a.user.toBase58(), symbol: "SOL", orderPacket: packet, traderPdaIndex: 0, traderSubaccountIndex: 1 }));
 }
 

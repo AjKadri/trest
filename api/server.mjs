@@ -242,7 +242,10 @@ async function runTradeCheck() {
   try {
     const ht = readJson("health-trader.json");
     if (!ht?.pubkey) throw new Error("health trader not set up");
-    const packet = await phx.orderPackets.buildMarketOrderPacket({ symbol: "SOL", side: Side.Bid, baseUnits: "0.01" });
+    // Same 1% price limit the app uses: with no liquidity near the price (e.g. the fork market maker down), this fails.
+    const pam = await forkRpc("getAccountInfo", ["2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC", { encoding: "base64", dataSlice: { offset: 0, length: 96 } }]);
+    const markUsd = Number(Buffer.from(pam.value.data[0], "base64").readBigUInt64LE(88)) / 100;
+    const packet = await phx.orderPackets.buildMarketOrderPacket({ symbol: "SOL", side: Side.Bid, baseUnits: "0.01", priceLimitUsd: (markUsd * 1.01).toFixed(2) });
     const ixs = flat(await phx.ixs.buildPlaceMarketOrder({ authority: ht.pubkey, symbol: "SOL", orderPacket: packet, traderPdaIndex: 0, traderSubaccountIndex: 0 })).map(toIx);
     // Same compute limit the app uses, so a failure reports Phoenix's real reason, not "out of compute".
     const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), ...ixs);
