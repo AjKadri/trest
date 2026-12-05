@@ -1,0 +1,17 @@
+[package]
+name = "advance_vault"
+version = "0.1.0"
+edition = "2021"
+description = "Escrows JitoSOL, advances USDC from a pool into a program-owned Phoenix isolated subaccount the user trades as a delegate, repaid by staking rewards."
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+solana-program = "6.0.0"
+
+[profile.release]
+overflow-checks = true
+
+[lints.rust]
+unexpected_cfgs = { level = "allow" }

@@ -12,5 +12,7 @@ Restart=always
 RestartSec=3
 MemoryMax=300M
 NoNewPrivileges=yes
+# FORK-ONLY onboarder key for /api/onboard, exposed to this service only.
+LoadCredential=onboarder:/var/lib/solana-hack/keys/fork-onboarder.json
 ProtectHome=yes
 PrivateTmp=yes

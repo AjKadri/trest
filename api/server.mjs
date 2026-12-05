@@ -1,19 +1,21 @@
 // Public gateway for the fork. Listens on 127.0.0.1:API_PORT behind Caddy (HTTPS).
 //   GET  /health          fork, Phoenix, oracle, sidecar and pool status as JSON
-//   POST /api/provision   {pubkey} -> funds 0.05 SOL + 20 JitoSOL on the fork (cheatcodes, localhost only)
+//   POST /api/provision   {pubkey} -> funds 0.5 SOL + 20 JitoSOL on the fork (cheatcodes, localhost only)
+//   POST /api/onboard     {pubkey} -> FORK-ONLY: our onboarder key approves the vault's Phoenix account for this
+//                         wallet (on mainnet this is Phoenix's own onboarding). Signs only that one instruction.
 //   POST /  (any path)    JSON-RPC proxy to the fork, standard read/send methods only (no surfnet_* cheatcodes)
 //   WebSocket (any path)  subscription proxy to the fork, same filtering per message
 import http from "node:http";
 import { readFileSync } from "node:fs";
-import { PublicKey } from "@solana/web3.js";
-import { fetchPerpAssetMap } from "@ellipsis-labs/rise";
+import { PublicKey, Keypair, Transaction, TransactionInstruction } from "@solana/web3.js";
+import { fetchPerpAssetMap, createPhoenixClient } from "@ellipsis-labs/rise";
 import { WebSocketServer, WebSocket } from "ws";
 
 const PORT = Number(process.env.API_PORT ?? 8861);
 const FORK = `http://127.0.0.1:${process.env.FORK_PORT ?? 8899}`;
 const FORK_WS = `ws://127.0.0.1:${process.env.FORK_WS_PORT ?? 8900}`;
 const STATUS = `${process.env.STATE_DIR ?? "/var/lib/solana-hack"}/status`;
-const PROVISION_LAMPORTS = Number(process.env.PROVISION_SOL_LAMPORTS ?? 50_000_000);
+const PROVISION_LAMPORTS = Number(process.env.PROVISION_SOL_LAMPORTS ?? 500_000_000);
 const PROVISION_JITOSOL = Number(process.env.PROVISION_JITOSOL ?? 20);
 const JITOSOL = "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn";
 const PHOENIX = "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih";
@@ -52,6 +54,7 @@ function bucket(ratePerSec, burst) {
 }
 const rpcLimit = bucket(20, 60);            // 20 RPC calls/s, burst 60
 const provisionLimit = bucket(3 / 3600, 3); // 3 per hour
+const onboardLimit = bucket(5 / 3600, 5);   // 5 per hour
 const healthLimit = bucket(2, 10);
 const wsConns = new Map();
 const MAX_WS_PER_IP = 8;
@@ -150,6 +153,58 @@ async function provision(req, res, ip) {
   }
 }
 
+// ---------- onboarding (FORK-ONLY) ----------
+const VAULT_PROGRAM = process.env.VAULT_PROGRAM_ID ? new PublicKey(process.env.VAULT_PROGRAM_ID) : null;
+const RISK_AUTHORITY = new PublicKey("8wTcJdg4Xw3wnvmBu7Sokn3c2UnnHUhuB5g9sfeCMidR");
+let onboarder = null;
+try { onboarder = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(`${process.env.CREDENTIALS_DIRECTORY}/onboarder`, "utf8")))); } catch {}
+const phx = createPhoenixClient({ rpcUrl: FORK, ws: false, exchangeMetadata: { stream: false } });
+const toIx = (ix) => new TransactionInstruction({ programId: new PublicKey(ix.programAddress), data: Buffer.from(ix.data ?? []),
+  keys: (ix.accounts ?? []).map((a) => ({ pubkey: new PublicKey(a.address), isSigner: a.role >= 2, isWritable: a.role === 1 || a.role === 3 })) });
+const flat = (x) => Array.isArray(x) ? x.flatMap(flat) : x?.instructions ? x.instructions.flatMap(flat) : x?.ixs ? x.ixs.flatMap(flat) : [x?.instruction ?? x];
+
+async function onboard(req, res, ip) {
+  if (!VAULT_PROGRAM || !onboarder) return json(res, 503, { error: "onboarding not configured" });
+  let body;
+  try { body = JSON.parse(await readBody(req)); } catch { return json(res, 400, { error: "body must be JSON: {\"pubkey\": \"<base58>\"}" }); }
+  let user;
+  try { user = new PublicKey(body?.pubkey); } catch { return json(res, 400, { error: "pubkey must be a base58 Solana public key" }); }
+  const [vault] = PublicKey.findProgramAddressSync([Buffer.from("vault"), user.toBuffer()], VAULT_PROGRAM);
+  const [authority] = PublicKey.findProgramAddressSync([Buffer.from("authority"), user.toBuffer()], VAULT_PROGRAM);
+  const [sub0] = PublicKey.findProgramAddressSync([Buffer.from("trader"), authority.toBuffer(), Buffer.from([0]), Buffer.from([0])], new PublicKey(PHOENIX));
+  const acct = async (pk) => (await forkRpc("getAccountInfo", [pk.toBase58(), { encoding: "base64" }]))?.value;
+  const v = await acct(vault), t = await acct(sub0);
+  // Only a vault PDA's Phoenix account, after the user opened a deposit, and only once.
+  if (!v || v.owner !== VAULT_PROGRAM.toBase58()) return json(res, 400, { error: "no vault for this wallet: open a deposit first" });
+  if (!t || t.owner !== PHOENIX) return json(res, 400, { error: "vault's Phoenix account not registered yet" });
+  const td = Buffer.from(t.data[0], "base64");
+  if (!new PublicKey(td.subarray(56, 88)).equals(authority)) return json(res, 400, { error: "Phoenix account is not owned by the vault PDA" });
+  // Registration leaves capability flags at 0b000110; onboarding adds bits 3-5 (deposit/withdraw/risk-increasing).
+  if ((td.readUInt32LE(96) & 0b111000) === 0b111000) return json(res, 200, { status: "already onboarded" });
+  if (!onboardLimit(ip)) return json(res, 429, { error: "rate limited: 5 onboardings per hour per IP" }, { "retry-after": "720" });
+  const [permission] = PublicKey.findProgramAddressSync([Buffer.from("permission"), RISK_AUTHORITY.toBuffer(), onboarder.publicKey.toBuffer()], new PublicKey(PHOENIX));
+  try {
+    const ixs = flat(await phx.ixs.buildOnboardTraderDelegated({ authority: onboarder.publicKey.toBase58(), traderAuthority: authority.toBase58(), permissionAccount: permission.toBase58(), traderPdaIndex: 0, traderSubaccountIndex: 0 })).map(toIx);
+    if (ixs.length !== 1 || ixs[0].programId.toBase58() !== PHOENIX) throw new Error("unexpected onboarding instruction");
+    const tx = new Transaction().add(...ixs);
+    tx.feePayer = onboarder.publicKey;
+    tx.recentBlockhash = (await forkRpc("getLatestBlockhash", [{ commitment: "confirmed" }])).value.blockhash;
+    tx.sign(onboarder);
+    const sig = await forkRpc("sendTransaction", [tx.serialize().toString("base64"), { encoding: "base64" }]);
+    for (let i = 0; i < 30; i++) {
+      const st = (await forkRpc("getSignatureStatuses", [[sig]])).value[0];
+      if (st?.err) throw new Error(JSON.stringify(st.err));
+      if (st?.confirmationStatus === "confirmed" || st?.confirmationStatus === "finalized") break;
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    console.log(`${new Date().toISOString()} onboard ${user.toBase58()} authority ${authority.toBase58()} sig ${sig}`);
+    json(res, 200, { status: "onboarded", signature: sig, authority: authority.toBase58(), note: "fork-only: on mainnet this is Phoenix's onboarding" });
+  } catch (e) {
+    console.log(`${new Date().toISOString()} onboard_error ${user.toBase58()} ${String(e).slice(0, 200)}`);
+    json(res, 502, { error: "onboarding failed, try again in a minute" });
+  }
+}
+
 // ---------- health ----------
 let healthCache = { at: 0, body: null };
 async function health() {
@@ -201,6 +256,11 @@ async function health() {
   try { alive = !!side?.pid && readFileSync(`/proc/${side.pid}/cmdline`, "utf8").includes("sidecar.mjs"); } catch {}
   out.sidecar = { running: alive, pid: side?.pid ?? null, copies: side?.copies ?? 0, errors: side?.errors ?? 0 };
 
+  out.vault = { programId: VAULT_PROGRAM?.toBase58() ?? null, deployed: false, onboarding: !!onboarder };
+  if (VAULT_PROGRAM && out.fork.up) {
+    const p = await forkRpc("getAccountInfo", [VAULT_PROGRAM.toBase58(), { encoding: "base64", dataSlice: { offset: 0, length: 0 } }]).catch(() => null);
+    out.vault.deployed = !!p?.value?.executable;
+  }
   out.pool = { address: pool?.address ?? null, usdc: null };
   if (pool?.usdcAta && out.fork.up) {
     const b = await forkRpc("getTokenAccountBalance", [pool.usdcAta]).catch(() => null);
@@ -213,6 +273,7 @@ async function health() {
     oracleFresh: !out.oracle.stale,
     sidecarRunning: out.sidecar.running,
     poolFunded: (out.pool.usdc ?? 0) > 0,
+    vaultDeployed: out.vault.deployed,
   };
   out.ok = Object.values(out.checks).every(Boolean);
   healthCache = { at: Date.now(), body: out };
@@ -236,6 +297,10 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/provision") {
       if (req.method !== "POST") return json(res, 405, { error: "POST only" });
       return await provision(req, res, ip);
+    }
+    if (url.pathname === "/api/onboard") {
+      if (req.method !== "POST") return json(res, 405, { error: "POST only" });
+      return await onboard(req, res, ip);
     }
     if (req.method === "POST") return await proxyRpc(req, res, ip);
     if (req.method === "GET" && url.pathname === "/") return json(res, 200, { service: "mainnet fork RPC (test funds, resets daily 00:00 UTC)", health: "/health" });

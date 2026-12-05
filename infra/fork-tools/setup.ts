@@ -1,15 +1,12 @@
 // Fork setup, run by boot.sh right after Surfpool starts.
 //  1. Load Phoenix (program, global config, perp asset map, SOL-PERP market) into the fork.
 //  2. FORK-ONLY: clone Phoenix's onboarder permission record to our onboarder key.
-//  3. Create and fund the advance pool wallet with fork USDC.
-//  4. Hook: deploy the vault program (filled in by M1).
+//  3. Hook: deploy the vault program, init its config, seed its advance pool (infra/hooks/deploy-vault.sh).
 import { getAddressEncoder, getProgramDerivedAddress, getUtf8Encoder, address } from "@solana/kit";
 import { fetchGlobalConfiguration, fetchPerpAssetMap, decodePermission } from "@ellipsis-labs/rise";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { PublicKey } from "@solana/web3.js";
 import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { cheat, fetchRaw, localRpc, loadOrCreateKey, writeStatus, j, PHOENIX, GLOBAL_CONFIG, RISK_AUTHORITY, REAL_ONBOARDER_PERMISSION, USDC } from "./lib.ts";
+import { cheat, fetchRaw, localRpc, loadOrCreateKey, writeStatus, j, PHOENIX, GLOBAL_CONFIG, RISK_AUTHORITY, REAL_ONBOARDER_PERMISSION } from "./lib.ts";
 
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), "setup:", ...a);
 const t0 = Date.now();
@@ -47,15 +44,8 @@ const perm: any = decodePermission(new Uint8Array((await fetchRaw(permAddr)).dat
 log(`FORK-ONLY onboarding workaround: copied Phoenix onboarder permission to ${permAddr} for onboarder ${onboarder.publicKey.toBase58()} (never valid on mainnet)`);
 log("permission", j(perm).slice(0, 300));
 
-// 3. Advance pool wallet, funded with fork USDC.
-const pool = loadOrCreateKey("advance-pool");
-const poolUsdc = BigInt(process.env.POOL_USDC ?? "100000") * 1_000_000n;
-await cheat("surfnet_setAccount", [pool.publicKey.toBase58(), { lamports: 1_000_000_000 }]);
-await cheat("surfnet_setTokenAccount", [pool.publicKey.toBase58(), USDC, { amount: Number(poolUsdc) }]);
-const poolAta = getAssociatedTokenAddressSync(new PublicKey(USDC), pool.publicKey).toBase58();
-const bal: any = await localRpc("getTokenAccountBalance", [poolAta]);
-writeStatus("pool", { address: pool.publicKey.toBase58(), usdcAta: poolAta, seededUsdc: Number(poolUsdc / 1_000_000n), onboarder: onboarder.publicKey.toBase58(), onboarderPermission: permAddr });
-log(`advance pool ${pool.publicKey.toBase58()} USDC=${bal.value.uiAmountString}`);
+// 3. Onboarder status (the advance pool itself is the vault program's pool PDA, seeded by the deploy hook).
+writeStatus("onboarder", { onboarder: onboarder.publicKey.toBase58(), permission: permAddr });
 
 // 4. Vault program deploy hook (M1). Executable infra/hooks/deploy-vault.sh if present.
 const hook = new URL("../hooks/deploy-vault.sh", import.meta.url).pathname;

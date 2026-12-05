@@ -1,0 +1,2 @@
+{ "name": "advance-vault-ts", "private": true, "type": "module",
+  "dependencies": { "@ellipsis-labs/rise": "^0.13.0", "@solana/kit": "^8.6.0", "@solana/spl-token": "^0.4.15", "@solana/web3.js": "^1.99.0", "@solana/spl-stake-pool": "^1.1.8", "litesvm": "^1.6.3", "tsx": "^4.23.15" } }

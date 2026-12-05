@@ -6,7 +6,7 @@ import { Keypair } from "@solana/web3.js";
 import { readFileSync } from "node:fs";
 import { cheat, conn, fetchRaw, loadOrCreateKey, send, j, TX_RPC, USDC, STATE_DIR } from "./lib.ts";
 
-const pool = JSON.parse(readFileSync(`${STATE_DIR}/status/pool.json`, "utf8"));
+const onb = JSON.parse(readFileSync(`${STATE_DIR}/status/onboarder.json`, "utf8"));
 const onboarder = loadOrCreateKey("fork-onboarder");
 const trader = Keypair.generate();
 const authority = trader.publicKey.toBase58() as any;
@@ -29,7 +29,7 @@ const run = async (label: string, ixs: any, signers: Keypair[]) => { const r = a
 
 try {
   await run("register_cross", client.ixs.buildRegisterTrader({ authority, payer: authority, traderPdaIndex: 0, traderSubaccountIndex: 0, maxPositions: 128 }), [trader]);
-  await run("onboard_via_fork_workaround", client.ixs.buildOnboardTraderDelegated({ authority: onboarder.publicKey.toBase58(), traderAuthority: authority, permissionAccount: pool.onboarderPermission, traderPdaIndex: 0, traderSubaccountIndex: 0 }), [onboarder]);
+  await run("onboard_via_fork_workaround", client.ixs.buildOnboardTraderDelegated({ authority: onboarder.publicKey.toBase58(), traderAuthority: authority, permissionAccount: onb.permission, traderPdaIndex: 0, traderSubaccountIndex: 0 }), [onboarder]);
   await run("deposit_100_usdc", client.ixs.buildDepositIxs({ authority, traderPdaIndex: 0, traderSubaccountIndex: 0, amount: 100_000_000n }), [trader]);
   await run("register_isolated_1", client.ixs.buildRegisterTrader({ authority, payer: authority, traderPdaIndex: 0, traderSubaccountIndex: 1, marginType: MarginType.Isolated, maxPositions: 1 }), [trader]);
   await run("sync_parent_to_child", client.ixs.buildSyncParentToChild({ traderWallet: authority, traderPdaIndex: 0, traderSubaccountIndex: 1 }), [trader]);
