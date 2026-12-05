@@ -15,13 +15,13 @@ exec 8>"$STATE_DIR/boot.lock"
 flock -n 8 || { log "another boot is running"; exit 1; }
 
 log "stopping sidecar and fork (if running)"
-systemctl stop sh-sidecar.service sh-fork.service 2>/dev/null || true
+systemctl stop sh-mm.service sh-sidecar.service sh-fork.service 2>/dev/null || true
 
 for p in "$FORK_PORT" "$FORK_WS_PORT"; do
   if ss -ltnH "sport = :$p" | grep -q .; then log "port $p is in use by something else; refusing to start"; exit 1; fi
 done
 
-rm -f "$STATUS/sidecar.json" "$STATUS/pool.json" "$STATUS/markets.json"
+rm -f "$STATUS/sidecar.json" "$STATUS/pool.json" "$STATUS/markets.json" "$STATUS/mm.json"
 log "starting fork"
 systemctl start sh-fork.service
 
@@ -39,8 +39,8 @@ log "running fork setup"
 cd "$APP_DIR/infra/fork-tools"
 ./node_modules/.bin/tsx setup.ts 2>&1 | tee -a "$STATE_DIR/logs/setup.log"
 
-log "starting oracle sidecar and API"
-systemctl start sh-sidecar.service
+log "starting oracle sidecar, fork market maker and API"
+systemctl start sh-sidecar.service sh-mm.service
 systemctl is-active -q sh-api.service || systemctl start sh-api.service
 
 for i in $(seq 1 30); do

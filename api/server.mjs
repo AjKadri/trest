@@ -7,8 +7,8 @@
 //   WebSocket (any path)  subscription proxy to the fork, same filtering per message
 import http from "node:http";
 import { readFileSync } from "node:fs";
-import { PublicKey, Keypair, Transaction, TransactionInstruction } from "@solana/web3.js";
-import { fetchPerpAssetMap, createPhoenixClient } from "@ellipsis-labs/rise";
+import { PublicKey, Keypair, Transaction, TransactionInstruction, ComputeBudgetProgram } from "@solana/web3.js";
+import { fetchPerpAssetMap, createPhoenixClient, Side } from "@ellipsis-labs/rise";
 import { WebSocketServer, WebSocket } from "ws";
 
 const PORT = Number(process.env.API_PORT ?? 8861);
@@ -205,8 +205,46 @@ async function onboard(req, res, ip) {
   }
 }
 
-// ---------- health ----------
 let healthCache = { at: 0, body: null };
+
+// ---------- trade check ----------
+// Every 60 s, SIMULATE (never send) a 0.01 SOL market order from the fork's health trader. Signatures are not
+// verified in simulation, so the gateway needs only the trader's public key. Red after two failures in a row.
+const tradeCheck = { tradingOk: null, lastSimulationOk: null, consecutiveFails: 0, lastError: null, checkedAt: null, everyS: 60 };
+async function runTradeCheck() {
+  try {
+    const ht = readJson("health-trader.json");
+    if (!ht?.pubkey) throw new Error("health trader not set up");
+    const packet = await phx.orderPackets.buildMarketOrderPacket({ symbol: "SOL", side: Side.Bid, baseUnits: "0.01" });
+    const ixs = flat(await phx.ixs.buildPlaceMarketOrder({ authority: ht.pubkey, symbol: "SOL", orderPacket: packet, traderPdaIndex: 0, traderSubaccountIndex: 0 })).map(toIx);
+    // Same compute limit the app uses, so a failure reports Phoenix's real reason, not "out of compute".
+    const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), ...ixs);
+    tx.feePayer = new PublicKey(ht.pubkey);
+    tx.recentBlockhash = (await forkRpc("getLatestBlockhash", [{ commitment: "confirmed" }])).value.blockhash;
+    const raw = tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64");
+    const r = await forkRpc("simulateTransaction", [raw, { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "processed" }]);
+    if (r.value.err) {
+      const logs = r.value.logs ?? [];
+      throw new Error(logs.filter((l) => /Error|PANIC|failed|Denied|stale|Unavailable|Insufficient/i.test(l) && !/Punishment applied/.test(l)).slice(-2).join(" | ") || JSON.stringify(r.value.err));
+    }
+    tradeCheck.lastSimulationOk = true; tradeCheck.consecutiveFails = 0; tradeCheck.lastError = null;
+  } catch (e) {
+    tradeCheck.lastSimulationOk = false; tradeCheck.consecutiveFails++; tradeCheck.lastError = String(e?.message ?? e).slice(0, 240);
+  }
+  tradeCheck.checkedAt = new Date().toISOString();
+  healthCache.at = 0;
+}
+setTimeout(() => { runTradeCheck(); setInterval(runTradeCheck, 60_000); }, 5_000);
+
+// Trading is OK unless the simulated order failed twice in a row, or the oracle is older than 60 s (Phoenix
+// penalises stale prices, the vault refuses new advances, and the fork market maker has pulled its quotes).
+function tradingVerdict(oracleAgeSec) {
+  const stale = oracleAgeSec == null || oracleAgeSec > 60;
+  const ok = tradeCheck.consecutiveFails < 2 && !stale;
+  return { ...tradeCheck, tradingOk: tradeCheck.checkedAt ? ok : !stale, oracleAgeSec, reason: ok ? null : stale ? `oracle ${oracleAgeSec ?? "?"} s old (max 60)` : "simulated order failed twice in a row" };
+}
+
+// ---------- health ----------
 async function health() {
   if (Date.now() - healthCache.at < 2000 && healthCache.body) return healthCache.body;
   const out = { ok: false, checkedAt: new Date().toISOString() };
@@ -262,6 +300,9 @@ async function health() {
     const p = await forkRpc("getAccountInfo", [VAULT_PROGRAM.toBase58(), { encoding: "base64", dataSlice: { offset: 0, length: 0 } }]).catch(() => null);
     out.vault.deployed = !!p?.value?.executable;
   }
+  out.trading = tradingVerdict(out.oracle.ageSec);
+  const mm = readJson("mm.json");
+  out.marketMaker = mm ? { note: "fork-only demo liquidity; on mainnet, Phoenix's own market makers provide liquidity", ...mm, ageSec: Math.round((Date.now() - Date.parse(mm.at)) / 1000) } : null;
   out.pool = { address: pool?.address ?? null, usdc: null };
   if (pool?.usdcAta && out.fork.up) {
     const b = await forkRpc("getTokenAccountBalance", [pool.usdcAta]).catch(() => null);
@@ -275,6 +316,8 @@ async function health() {
     sidecarRunning: out.sidecar.running,
     poolFunded: (out.pool.usdc ?? 0) > 0,
     vaultDeployed: out.vault.deployed,
+    tradingOk: out.trading.tradingOk,
+    marketMakerQuoting: !!(out.marketMaker?.quoting && out.marketMaker.ageSec < 30),
   };
   out.ok = Object.values(out.checks).every(Boolean);
   healthCache = { at: Date.now(), body: out };

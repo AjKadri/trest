@@ -1,0 +1,14 @@
+[Unit]
+Description=Solana Hack: FORK-ONLY demo market maker (on mainnet, Phoenix's own market makers provide liquidity)
+After=sh-fork.service sh-sidecar.service
+
+[Service]
+Type=simple
+EnvironmentFile=/opt/solana-hack/infra/config.env
+WorkingDirectory=/opt/solana-hack/infra/fork-tools
+ExecStart=/opt/solana-hack/infra/fork-tools/node_modules/.bin/tsx mm.ts
+Restart=always
+RestartSec=5
+MemoryMax=300M
+StandardOutput=append:/var/lib/solana-hack/logs/mm.log
+StandardError=append:/var/lib/solana-hack/logs/mm.log

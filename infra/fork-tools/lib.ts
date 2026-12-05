@@ -79,7 +79,7 @@ export function flatIxs(x: any): any[] {
   return [x];
 }
 
-export async function send(label: string, ixs: any, signers: Keypair[], cu = 1_400_000) {
+export async function send(label: string, ixs: any, signers: Keypair[], cu = 1_400_000, quiet = false) {
   const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: cu }), ...flatIxs(ixs).map(toWeb3));
   tx.feePayer = signers[0].publicKey;
   tx.recentBlockhash = (await conn.getLatestBlockhash()).blockhash;
@@ -89,7 +89,7 @@ export async function send(label: string, ixs: any, signers: Keypair[], cu = 1_4
     const sig = await conn.sendRawTransaction(tx.serialize(), { skipPreflight: false });
     const st = await conn.confirmTransaction(sig, "confirmed");
     const ok = !st.value.err;
-    console.log(`TX ${label} ${ok ? "OK" : "FAIL"} sig=${sig} ms=${Date.now() - t0}`);
+    if (!ok || !quiet) console.log(`TX ${label} ${ok ? "OK" : "FAIL"} sig=${sig} ms=${Date.now() - t0}`);
     if (!ok) {
       console.log(`  err=${JSON.stringify(st.value.err)}`);
       const meta = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
