@@ -1,0 +1,133 @@
+// App data layer: test wallet, gateway API, chain state, error messages, and the vault's math mirrored for display.
+import { Keypair, PublicKey, Transaction } from "@solana/web3.js";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { decodeWithdrawQueueHeader } from "@ellipsis-labs/rise";
+import bs58 from "bs58";
+import { RpcChain } from "@vault/rpc-chain.ts";
+import * as V from "@vault/client.ts";
+
+export { V };
+export const ORIGIN = location.origin;
+export const RPC_URL = ORIGIN; // the public fork RPC is served at the root of this host
+export const chain = new RpcChain(RPC_URL);
+chain.quiet = true;
+export const EXPLORER = (sig: string) => `https://explorer.solana.com/tx/${sig}?cluster=custom&customUrl=${encodeURIComponent(RPC_URL)}`;
+const WITHDRAW_QUEUE = new PublicKey("3c3NTwpg7yW91FxijkHBXwVH1xUifun3Z8TC5eW5Si3K");
+
+// ------------------------------------------------------------------ test wallet (browser-made, stays in the browser)
+const KEY = "advance.testWallet.v1";
+let memoryStore: string | null = null;
+const store = {
+  get: () => { try { return localStorage.getItem(KEY); } catch { return memoryStore; } },
+  set: (v: string) => { try { localStorage.setItem(KEY, v); } catch { memoryStore = v; } },
+  clear: () => { try { localStorage.removeItem(KEY); } catch { /* ignore */ } memoryStore = null; },
+};
+export type Wallet = { kp: Keypair; createdAt: string; provisioned: boolean };
+export function loadWallet(): Wallet | null {
+  try {
+    const raw = store.get();
+    if (!raw) return null;
+    const j = JSON.parse(raw);
+    return { kp: Keypair.fromSecretKey(bs58.decode(j.secret)), createdAt: j.createdAt, provisioned: !!j.provisioned };
+  } catch { return null; }
+}
+export function saveWallet(w: Wallet) { store.set(JSON.stringify({ secret: bs58.encode(w.kp.secretKey), createdAt: w.createdAt, provisioned: w.provisioned })); }
+export function newWallet(): Wallet { const w = { kp: Keypair.generate(), createdAt: new Date().toISOString(), provisioned: false }; saveWallet(w); return w; }
+export function clearWallet() { store.clear(); }
+export const exportKey = (w: Wallet) => bs58.encode(w.kp.secretKey);
+
+// ------------------------------------------------------------------ errors
+export class AppError extends Error { constructor(public kind: "paused" | "reset" | "rate" | "balance" | "rule" | "other", msg: string) { super(msg); } }
+export const PAUSED = "Prices paused, try again in a minute.";
+const VAULT_ERRORS: Record<number, [AppError["kind"], string]> = {
+  6000: ["rule", "New advances are paused by the admin."], 6001: ["rule", "You already have an advance open."],
+  6002: ["rule", "That step doesn't apply to your advance right now. Refresh."], 6003: ["rule", "That advance is above the cap. Lower it."],
+  6004: ["paused", PAUSED], 6005: ["paused", PAUSED], 6007: ["rule", "Close your position first."],
+  6008: ["rule", "The repayment target isn't met yet."], 6011: ["rule", "There's no profit to withdraw."],
+  6013: ["rule", "The quote expired (10 minutes). Exit and open again."],
+};
+export function explain(r: { ok: boolean; err?: string; logs: string[] }): AppError {
+  const text = `${r.err ?? ""} ${r.logs.join(" ")}`;
+  const custom = text.match(/custom program error: 0x([0-9a-f]+)/i);
+  const code = custom ? parseInt(custom[1], 16) : null;
+  if (code && VAULT_ERRORS[code]) return new AppError(...VAULT_ERRORS[code]);
+  if (/429|Too Many Requests|rate limited/i.test(text)) return new AppError("rate", "Too many requests from your network. Wait a moment and try again.");
+  if (/insufficient (funds|lamports)|0x1\b|Attempt to debit an account but found no record/i.test(text)) return new AppError("balance", "Not enough balance for this.");
+  if (/AccountNotFound|could not find account|account not found/i.test(text)) return new AppError("reset", "Some of your accounts are missing.");
+  if (/EtrnLz|Phoenix|PANICKED|TraderCapability|Simulation failed/i.test(text)) return new AppError("paused", PAUSED);
+  return new AppError("other", (r.err ?? "Transaction failed").slice(0, 160));
+}
+
+// ------------------------------------------------------------------ gateway API
+export async function api(path: string, body?: unknown) {
+  const r = await fetch(`${ORIGIN}${path}`, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 429) throw new AppError("rate", j.error ?? "Too many requests. Wait a moment and try again.");
+  if (!r.ok && path !== "/health") throw new AppError(r.status >= 500 ? "paused" : "other", j.error ?? `HTTP ${r.status}`);
+  return j;
+}
+
+// ------------------------------------------------------------------ chain state
+export type Config = { apyBps: number; feeBps: number; capBps: number; maxAgeMs: number; paused: boolean };
+export type State = Awaited<ReturnType<typeof readState>>;
+const tokenBal = (d?: Buffer | null) => (d && d.length >= 72 ? d.readBigUInt64LE(64) : 0n);
+export async function readState(programId: PublicKey, user: PublicKey) {
+  const a = V.addresses(programId, user);
+  const keys = [a.config, a.vault, a.sub0, a.sub1, a.userJito, a.userUsdc, V.STAKE_POOL, a.authUsdc];
+  const [infos, sol, oracle] = await Promise.all([
+    chain.conn.getMultipleAccountsInfo(keys, "confirmed"),
+    chain.conn.getBalance(user, "confirmed"),
+    chain.conn.getAccountInfo(V.ORACLE, { commitment: "confirmed", dataSlice: { offset: 0, length: 1048 } }),
+  ]);
+  const [cfg, vault, sub0, sub1, jito, usdc, sp] = infos.map((i) => (i ? Buffer.from(i.data) : null));
+  const config: Config | null = cfg ? { apyBps: cfg.readUInt16LE(40), feeBps: cfg.readUInt16LE(42), capBps: cfg.readUInt16LE(44), paused: cfg[46] !== 0, maxAgeMs: Number(cfg.readBigUInt64LE(48)) } : null;
+  const od = oracle ? Buffer.from(oracle.data) : null;
+  let oracleMs = 0n; if (od) for (let i = 0; i < 5; i++) { const t = od.readBigUInt64LE(912 + 8 * i); if (t > oracleMs) oracleMs = t; }
+  const price = od ? od.readBigUInt64LE(88) * od.readBigUInt64LE(1000) * 100n : 0n; // micro-USD per SOL
+  const rate = sp ? { tl: sp.readBigUInt64LE(258), supply: sp.readBigUInt64LE(266) } : null;
+  const t0 = sub0 ? V.decodeTrader(sub0) : null, t1 = sub1 ? V.decodeTrader(sub1) : null;
+  const pos = (t: ReturnType<typeof V.decodeTrader> | null) => t ?? { collateral: 0n, baseLots: 0n, virtualQuote: 0n, flags: 0, positionAuthority: PublicKey.default };
+  const p0 = pos(t0), p1 = pos(t1);
+  return {
+    a, config, sol: BigInt(sol), jitosol: tokenBal(jito), usdc: tokenBal(usdc), hasJitoAta: !!jito,
+    vault: vault ? V.decodeVault(vault) : null, rate, price, oracleAgeMs: Date.now() - Number(oracleMs),
+    collateral: (p0.collateral > 0n ? p0.collateral : 0n) + (p1.collateral > 0n ? p1.collateral : 0n),
+    baseLots: p0.baseLots + p1.baseLots, virtualQuote: p0.virtualQuote + p1.virtualQuote, delegate: p1.positionAuthority, readAt: Date.now(),
+  };
+}
+export async function withdrawalFeeUsd() {
+  try { const i = await chain.conn.getAccountInfo(WITHDRAW_QUEUE); return i ? Number((decodeWithdrawQueueHeader(new Uint8Array(i.data)) as any).withdrawalFee) / 1e6 : null; } catch { return null; }
+}
+
+// ------------------------------------------------------------------ math (mirrors programs/vault/src/lib.rs)
+export const solValue = (jito: bigint, r: { tl: bigint; supply: bigint }) => (jito * r.tl) / r.supply;
+export function advanceCap(depositValue: bigint, c: Config, price: bigint) {
+  return ((((depositValue * BigInt(c.apyBps)) / 10_000n) * BigInt(c.capBps)) / 10_000n) * price / 1_000_000_000n;
+}
+export function target(advance: bigint, price: bigint, feeBps: number) {
+  const ceil = (a: bigint, b: bigint) => (a + b - 1n) / b;
+  return ceil(ceil(advance * 1_000_000_000n, price) * BigInt(10_000 + feeBps), 10_000n);
+}
+/** Months of expected rewards the repayment target equals, and the estimated end date. */
+export function term(depositValue: bigint, tgt: bigint, apyBps: number, alreadyGrown = 0n) {
+  const perDay = (Number(depositValue) * apyBps) / 10_000 / 365;
+  const months = Number(tgt) / (perDay * 365 / 12);
+  const daysLeft = Math.max(0, Number(tgt - alreadyGrown) / perDay);
+  return { months, end: new Date(Date.now() + daysLeft * 86_400_000), daysLeft };
+}
+export function settleReady(v: NonNullable<State["vault"]>, r: { tl: bigint; supply: bigint }) {
+  const pool = (v.target * r.supply + r.tl - 1n) / r.tl;
+  if (pool > v.jitosol) return false;
+  return solValue(v.jitosol - pool, r) >= v.depositValue;
+}
+export const fmtUsd = (micro: bigint | number, dp = 2) => `$${(Number(micro) / 1e6).toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp })}`;
+export const fmtSol = (lamports: bigint | number, dp = 4) => (Number(lamports) / 1e9).toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp });
+export const fmtDate = (d: Date) => d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+
+// ------------------------------------------------------------------ SOL -> JitoSOL (Jito stake pool, same flow)
+export async function stakeSolIxs(user: PublicKey, lamports: bigint) {
+  const { depositSol } = await import("@solana/spl-stake-pool");
+  const r = await depositSol(chain.conn, V.STAKE_POOL, user, Number(lamports), getAssociatedTokenAddressSync(V.JITOSOL, user));
+  return r; // { instructions, signers }
+}
+export { Transaction };

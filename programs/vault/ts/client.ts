@@ -66,9 +66,10 @@ export function decodeVault(d: Buffer) {
 }
 export function decodeTrader(d: Buffer) {
   const len = Number(u64(d, 224));
-  let base = 0n;
-  for (let i = 0; i < len; i++) { const o = 240 + 40 * i; if ((u64(d, o) & 0xffffffffn) < 0xff000000n) base += d.readBigInt64LE(o + 8); }
-  return { collateral: d.readBigInt64LE(88), flags: d.readUInt32LE(96), positionAuthority: new PublicKey(d.subarray(120, 152)), baseLots: base };
+  let base = 0n, vquote = 0n;
+  for (let i = 0; i < len; i++) { const o = 240 + 40 * i; if ((u64(d, o) & 0xffffffffn) < 0xff000000n) { base += d.readBigInt64LE(o + 8); vquote += d.readBigInt64LE(o + 16); } }
+  // baseLots: 1 lot = 0.01 SOL. virtualQuote: micro-USD; entry price = -virtualQuote / base, P&L = base * mark + virtualQuote.
+  return { collateral: d.readBigInt64LE(88), flags: d.readUInt32LE(96), positionAuthority: new PublicKey(d.subarray(120, 152)), baseLots: base, virtualQuote: vquote };
 }
 export const tokenAmount = (d: Buffer) => u64(d, 64);
 export async function balanceOf(chain: Chain, ata: PublicKey) { const a = await chain.getAccount(ata); return a ? tokenAmount(a.data) : 0n; }
@@ -210,7 +211,7 @@ async function withdrawAllInner(chain: Chain, a: Addrs, amount: bigint) {
 
 export async function collateralOf(chain: Chain, a: Addrs) {
   const t0 = decodeTrader((await chain.getAccount(a.sub0))!.data), t1 = decodeTrader((await chain.getAccount(a.sub1))!.data);
-  return { c0: t0.collateral, c1: t1.collateral, total: (t0.collateral > 0n ? t0.collateral : 0n) + (t1.collateral > 0n ? t1.collateral : 0n), baseLots: t1.baseLots + t0.baseLots, delegate: t1.positionAuthority };
+  return { c0: t0.collateral, c1: t1.collateral, total: (t0.collateral > 0n ? t0.collateral : 0n) + (t1.collateral > 0n ? t1.collateral : 0n), baseLots: t1.baseLots + t0.baseLots, virtualQuote: t1.virtualQuote + t0.virtualQuote, delegate: t1.positionAuthority };
 }
 
 export async function withdrawProfitIx(chain: Chain, a: Addrs, profit: bigint, advanceUsdc: bigint) {

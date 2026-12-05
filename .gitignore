@@ -11,6 +11,7 @@ infra/config.env
 
 # Build and runtime output
 node_modules/
+dist/
 bin/
 logs/
 *.log

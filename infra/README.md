@@ -19,6 +19,7 @@ infra/sidecar.mjs: copies Phoenix's oracle state mainnet -> fork every 3 s
 | `sh-api.service` | Gateway, as an unprivileged dynamic user. |
 | `sh-reset.timer` → `sh-reset.service` | `reset.sh` daily at 00:00 UTC. |
 | `sh-boot.service` | Runs `boot.sh` after a server restart. |
+| `sh-mm.service` | **Fork-only demo liquidity** (`fork-tools/mm.ts`). On mainnet, Phoenix's own market makers provide liquidity. Quotes SOL-PERP around the live oracle mark (best level ±1 tick ≈ 2 bps, 50 SOL per side in 3 levels), cancel-and-replace every 3 s in one transaction, pulls all quotes if the oracle is >30 s old. Started by `boot.sh`. |
 | `sh-watchdog.timer` → `sh-watchdog.service` | Every minute: if the fork died or stopped answering (and no boot/reset is running), run the reset job. |
 
 ## Operations
@@ -37,6 +38,10 @@ onboarding workaround (copies Phoenix's onboarder permission record to our onboa
 The gateway also serves `POST /api/onboard {pubkey}`: **fork-only** Phoenix onboarding of a vault's Phoenix account,
 signed by our onboarder key (on mainnet this is Phoenix's own onboarding). The sidecar rebases mainnet slot numbers
 in the copied oracle into the fork's slot frame (Surfpool's slots drift from mainnet).
+
+Caddy serves the web app at `/app/` (static files from `app/dist`, built by `deploy.sh`); everything else goes to the
+gateway. `/health` also runs a **trade check**: every 60 s it simulates (never sends) a 0.01 SOL market order from the
+fork's health trader; `checks.tradingOk` turns false after two failures in a row (`trading.lastError` says why).
 
 ## Files on the server
 

@@ -1,0 +1,41 @@
+/* Plain, usable styling for M2. Design comes in M3/M4. */
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; color: #1a1a1a; background: #f6f6f4; }
+.page { max-width: 640px; margin: 0 auto; padding: 16px 14px 260px; }
+header h1 { font-size: 22px; margin: 8px 0 12px; }
+.badge { display: inline-block; font-size: 12px; background: #fff3cd; border: 1px solid #e6d28a; border-radius: 99px; padding: 2px 10px; }
+section { background: #fff; border: 1px solid #e3e3df; border-radius: 10px; padding: 14px; margin: 12px 0; }
+h2 { font-size: 16px; margin: 4px 0 8px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.small, small { font-size: 12.5px; color: #555; }
+.mono, code, .num { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.big { font-size: 22px; margin: 4px 0; }
+.break { word-break: break-all; }
+.wallet { background: #fff; border: 1px solid #e3e3df; border-radius: 10px; padding: 10px 14px; display: grid; gap: 4px; }
+.keybox { background: #fafafa; border: 1px dashed #bbb; padding: 8px; border-radius: 6px; font-size: 12px; }
+button { font: inherit; padding: 9px 14px; border-radius: 8px; border: 1px solid #bbb; background: #fff; cursor: pointer; min-height: 40px; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.primary { background: #1f4fd1; color: #fff; border-color: #1f4fd1; width: 100%; }
+button.secondary { background: #f1f1ee; }
+button.danger { background: #b3261e; color: #fff; border-color: #b3261e; }
+button.toggle.on { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+button.link { border: none; background: none; color: #1f4fd1; padding: 0 4px; min-height: 0; text-decoration: underline; }
+input.num { width: 9em; padding: 8px; font-size: 16px; border: 1px solid #bbb; border-radius: 8px; }
+input[type=range] { width: 100%; }
+.worst { border-left: 4px solid #1f4fd1; background: #f1f5ff; padding: 8px 10px; margin: 10px 0; }
+.problem { color: #b3261e; margin: 4px 0; }
+.ok { color: #13734a; }
+.pos { color: #13734a; } .neg { color: #b3261e; }
+.banner { border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+.banner.warn { background: #fff3cd; border: 1px solid #e6d28a; }
+.banner.err { background: #fdecea; border: 1px solid #f0b4ae; }
+.banner.info { background: #eef3ff; border: 1px solid #c8d6fb; }
+.meter { height: 12px; background: #eee; border-radius: 99px; overflow: hidden; }
+.meter div { height: 100%; background: #13734a; }
+.quote { border: 1px solid #f0b4ae; background: #fffafa; border-radius: 8px; padding: 10px; margin-top: 8px; }
+.quote ul { padding-left: 18px; margin: 6px 0; font-size: 13px; }
+.toasts { position: fixed; bottom: 10px; max-height: 38vh; overflow-y: auto; left: 50%; transform: translateX(-50%); width: min(620px, calc(100% - 20px)); display: grid; gap: 6px; z-index: 10; }
+.toast { background: #fff; border: 1px solid #ccc; border-left: 5px solid #999; border-radius: 8px; padding: 8px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.08); font-size: 13.5px; }
+.toast.pending { border-left-color: #c9a227; } .toast.ok { border-left-color: #13734a; } .toast.fail { border-left-color: #b3261e; }
+.center { text-align: center; padding: 30px 16px; }
+footer { font-size: 12px; color: #666; margin-top: 18px; }
