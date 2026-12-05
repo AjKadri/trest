@@ -19,3 +19,6 @@ logs/
 keys/
 *.keypair.json
 .DS_Store
+
+# Review recordings and screenshots (sent to the reviewer, not committed)
+review/

@@ -45,6 +45,7 @@ const VAULT_ERRORS: Record<number, [AppError["kind"], string]> = {
   6004: ["paused", PAUSED], 6005: ["paused", PAUSED], 6007: ["rule", "Close your position first."],
   6008: ["rule", "The repayment target isn't met yet."], 6011: ["rule", "There's no profit to withdraw."],
   6013: ["rule", "The quote expired (10 minutes). Exit and open again."],
+  6016: ["rule", "The SOL price moved against you since the quote, so the exit was refused and nothing changed. Check the new quote."],
 };
 export function explain(r: { ok: boolean; err?: string; logs: string[] }): AppError {
   const text = `${r.err ?? ""} ${r.logs.join(" ")}`;
@@ -54,6 +55,7 @@ export function explain(r: { ok: boolean; err?: string; logs: string[] }): AppEr
   if (/429|Too Many Requests|rate limited/i.test(text)) return new AppError("rate", "Too many requests from your network. Wait a moment and try again.");
   if (/insufficient (funds|lamports)|0x1\b|Attempt to debit an account but found no record/i.test(text)) return new AppError("balance", "Not enough balance for this.");
   if (/AccountNotFound|could not find account|account not found/i.test(text)) return new AppError("reset", "Some of your accounts are missing.");
+  if (/OrderIocMinimumNotMet/.test(text)) return new AppError("paused", "Not enough liquidity near the live price right now, so nothing was traded. Try again in a moment.");
   if (/EtrnLz|Phoenix|PANICKED|TraderCapability|Simulation failed/i.test(text)) return new AppError("paused", PAUSED);
   return new AppError("other", (r.err ?? "Transaction failed").slice(0, 160));
 }

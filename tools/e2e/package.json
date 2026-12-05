@@ -1,0 +1,3 @@
+{ "name": "trest-e2e", "private": true, "type": "module",
+  "description": "Browser checks for the app: recorded flows, screenshots, keyboard/reduced-motion, timed run, Lighthouse. Uses the installed Google Chrome.",
+  "dependencies": { "playwright-core": "^1.56.0", "lighthouse": "^12.0.0" } }
