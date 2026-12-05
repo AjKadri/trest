@@ -1,0 +1,8 @@
+[Unit]
+Description=Solana Hack: alert (ntfy) if /health stays red for 5+ minutes, and on recovery
+
+[Service]
+Type=oneshot
+ExecStart=/opt/solana-hack/infra/alert.sh
+StandardOutput=append:/var/lib/solana-hack/logs/alert.log
+StandardError=append:/var/lib/solana-hack/logs/alert.log

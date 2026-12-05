@@ -8,7 +8,9 @@ import * as V from "@vault/client.ts";
 
 export { V };
 export const ORIGIN = location.origin;
-export const RPC_URL = ORIGIN; // the public fork RPC is served at the root of this host
+// On the Trest site host (trest.<domain>) the fork RPC lives on rpc.trest.<domain>; elsewhere (the old temporary
+// host, local dev) it is served at the root of the same host.
+export const RPC_URL = /^trest\./.test(location.hostname) ? `https://rpc.${location.hostname}` : ORIGIN;
 export const chain = new RpcChain(RPC_URL);
 chain.quiet = true;
 export const EXPLORER = (sig: string) => `https://explorer.solana.com/tx/${sig}?cluster=custom&customUrl=${encodeURIComponent(RPC_URL)}`;

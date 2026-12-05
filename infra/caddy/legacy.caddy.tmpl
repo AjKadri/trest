@@ -1,0 +1,14 @@
+
+# Legacy temporary host (kept until the new hosts are tested; remove LEGACY_HOST from config.env to drop it).
+__LEGACY_HOST__ {
+	encode zstd gzip
+	redir /app /app/
+	handle_path /app/* {
+		root * /opt/solana-hack/app/dist
+		try_files {path} /index.html
+		file_server
+	}
+	handle {
+		reverse_proxy 127.0.0.1:__API_PORT__
+	}
+}

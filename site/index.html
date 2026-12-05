@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Trest · Trade with your staking rewards while your stake rests</title>
+    <meta name="description" content="Your SOL is working. Now it can trade too. Take an advance on your future staking rewards and trade SOL on Phoenix, while your stake rests and comes back in full." />
+    <meta name="theme-color" content="#f5f2ec" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="canonical" href="https://trest.ajkadri.dev/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Trest" />
+    <meta property="og:title" content="Trest · Your SOL is working. Now it can trade too." />
+    <meta property="og:description" content="Trade with your staking rewards while your stake rests. Runs on Phoenix on Solana; live demo on a mainnet fork with test funds." />
+    <meta property="og:url" content="https://trest.ajkadri.dev/" />
+    <meta property="og:image" content="https://trest.ajkadri.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Trest: your SOL is working, now it can trade too." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Trest · Your SOL is working. Now it can trade too." />
+    <meta name="twitter:description" content="Trade with your staking rewards while your stake rests." />
+    <meta name="twitter:image" content="https://trest.ajkadri.dev/og.png" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="nav">
+      <div class="wrap navrow">
+        <a class="wordmark" href="/" aria-label="Trest home">Trest<i>.</i></a>
+        <nav aria-label="Sections">
+          <a href="#how">How it works</a>
+          <a href="#promise">The promise</a>
+          <a href="#proof">Proof</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+        <a class="btn btn-primary navcta" href="/app/">Open app <span aria-hidden="true">→</span></a>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- 1. Hero -->
+      <section class="hero wrap">
+        <div class="hero-copy">
+          <p class="eyebrow">Trest<span class="reward">.</span></p>
+          <h1>Your SOL is working. Now it can trade too.</h1>
+          <p class="lede">Trade with your staking rewards while your stake rests.</p>
+          <div class="row">
+            <a class="btn btn-primary" href="/app/">Open app <span aria-hidden="true">→</span></a>
+            <a class="btn btn-secondary" href="#source" data-soon>GitHub</a>
+          </div>
+          <p class="proofline"><span class="num" data-count="11">11</span> integration tests pass against the real Phoenix, Jito and Ember programs. <a href="#proof">See the proof</a></p>
+        </div>
+        <figure class="hero-visual" aria-label="Your stake stays still and keeps earning; its future rewards become a trading balance.">
+          <div class="bigflow">
+            <div class="bstake">
+              <span class="k">Your stake · resting</span>
+              <span class="v num">26.30 SOL</span>
+              <span class="s">20 JitoSOL, still earning</span>
+            </div>
+            <div class="bstream" aria-hidden="true">
+              <span class="bdrop"></span><span class="bdrop"></span><span class="bdrop"></span><span class="bdrop"></span>
+            </div>
+            <div class="btrade">
+              <span class="k">Rewards advance → trade balance</span>
+              <span class="v num">$38.00</span>
+              <span class="s">≈ 6.7 months of rewards</span>
+            </div>
+          </div>
+          <figcaption>Example with a synthetic user, Maya: 20 JitoSOL (≈ 26.30 SOL at the on-chain rate) and a $38 advance at the configured 4.8% expected APY.</figcaption>
+        </figure>
+      </section>
+
+      <!-- 2. Problem -->
+      <section class="band reveal">
+        <div class="wrap split">
+          <div>
+            <p class="eyebrow">The problem</p>
+            <h2>Staked SOL earns. It can't trade.</h2>
+          </div>
+          <div class="stack">
+            <p class="stat-xl"><span class="num" id="staked" data-count="0">…</span> <span class="unit">SOL</span></p>
+            <p class="small" id="staked-src">staked on Solana right now, read from mainnet.</p>
+            <p class="lede">To trade with it today you unstake and wait, or sell. Either way your stake stops earning, and you may not get your position back.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. How it works (sticky visual) -->
+      <section id="how" class="how wrap">
+        <p class="eyebrow">How it works</p>
+        <h2>Three steps. Your stake rests through all of them.</h2>
+        <div class="howgrid">
+          <div class="howvisual" aria-hidden="true">
+            <div class="hv" data-hv="1">
+              <div class="hv-stake fill"><span class="num">26.30 SOL</span><span class="k">deposited · earning</span></div>
+            </div>
+            <div class="hv" data-hv="2">
+              <div class="hv-stake"><span class="num">26.30 SOL</span><span class="k">resting</span></div>
+              <div class="hv-arrow"><span class="bdrop"></span><span class="bdrop"></span></div>
+              <div class="hv-adv"><span class="num">$38.00</span><span class="k">advance</span></div>
+            </div>
+            <div class="hv" data-hv="3">
+              <div class="hv-trade">
+                <div class="row"><span class="tag pos">Long</span><span class="num">0.10 SOL</span></div>
+                <div class="num big2">SOL-PERP</div>
+                <div class="k">on Phoenix · stake still resting</div>
+              </div>
+            </div>
+          </div>
+          <ol class="howsteps">
+            <li class="howstep" data-step="1"><span class="n num">01</span><h3>Deposit SOL or JitoSOL</h3><p>Your stake goes into the vault and keeps earning staking rewards. SOL is staked into JitoSOL in the same flow.</p></li>
+            <li class="howstep" data-step="2"><span class="n num">02</span><h3>Take an advance on your future rewards</h3><p>Choose a dollar amount, capped at 80% of a year of expected rewards. You see how many months of rewards it uses and when it should be repaid.</p></li>
+            <li class="howstep" data-step="3"><span class="n num">03</span><h3>Trade on Phoenix. Your stake rests.</h3><p>Go long or short on SOL with the advance. Profits are yours to withdraw. Rewards repay the advance; then your stake comes back in full.</p></li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- 4. The promise -->
+      <section id="promise" class="promise reveal">
+        <div class="wrap">
+          <p class="eyebrow">The promise</p>
+          <p class="promise-big">Worst case, you give up the rewards you chose to advance. Your stake comes back in full when the term ends.</p>
+          <p class="lede promise-fine">Leaving early repays what your rewards haven't covered yet, from your deposit, at a price you see and lock before confirming.</p>
+        </div>
+      </section>
+
+      <!-- 5. Features bento -->
+      <section class="wrap bento-sec">
+        <p class="eyebrow">What's guaranteed, and how</p>
+        <h2>Rules enforced on chain, not promised in a terms page.</h2>
+        <div class="bento">
+          <article class="tile t-wide reveal"><h3>Your stake is never touched if you stay to the end</h3><p>Settlement only happens once your share is still worth at least what you deposited. A test drives the trading balance to zero and still gets the full deposit value back.</p></article>
+          <article class="tile reveal"><h3>The advance can be traded, never withdrawn</h3><p>Your wallet is only a trading delegate on a vault-owned Phoenix account. Phoenix itself rejects a delegate's withdrawal.</p></article>
+          <article class="tile reveal"><h3>Profits are yours</h3><p>When your position is closed, anything above the advance can be withdrawn to your wallet.</p></article>
+          <article class="tile reveal"><h3>Binding exit quote</h3><p>Leaving early shows the exact amount back. You lock a minimum; if the price moves against you, the exit is refused and nothing changes.</p></article>
+          <article class="tile reveal"><h3>Press and hold to confirm</h3><p>Every advance and trade is confirmed by holding, with the worst case shown in plain words while you hold.</p></article>
+          <article class="tile t-wide reveal accent"><h3>Runs on Phoenix's real program</h3><p>Trades go to the live Phoenix perpetuals program on Solana, here on a mainnet fork with test funds, using real market data.</p></article>
+        </div>
+      </section>
+
+      <!-- 6. Proof -->
+      <section id="proof" class="band reveal">
+        <div class="wrap">
+          <p class="eyebrow">Proof</p>
+          <h2>Checked against the real programs.</h2>
+          <div class="counts">
+            <div><p class="count num" data-count="11">11</p><p class="small">integration tests passing against the real Phoenix, Jito and Ember programs (accounts cloned from mainnet)</p></div>
+            <div><p class="count num" data-count="3">3</p><p class="small">unit tests of the advance, cap and settlement math</p></div>
+            <div><p class="count num" data-count="0">0</p><p class="small">tests failing, and no transaction above Solana's size limit</p></div>
+          </div>
+          <p class="lede">Total-loss test: after 17 losing trades left <span class="num">$0.44</span> of a <span class="num">$40</span> advance, settling still returned the full <span class="num">26.30</span> SOL deposit value plus leftover rewards, and the pool received exactly its repayment target.</p>
+          <div class="txlist">
+            <h3>Real transactions on today's fork</h3>
+            <ul id="txs"><li class="small">Loading today's transactions…</li></ul>
+            <p class="small">Each opens the in-app transaction view, read from the fork's own RPC. The fork resets daily at 00:00 UTC, so these are refreshed after every reset.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. For developers -->
+      <section id="source" class="wrap dev reveal">
+        <div class="split">
+          <div>
+            <p class="eyebrow">For developers</p>
+            <h2>Read an exit quote in four lines.</h2>
+            <p class="lede">The vault exposes a read-only view: simulate it and get the exact early-exit split. Same client the app uses.</p>
+            <p class="small">Program <code class="num">5ACzNshMjY5EAUC66kmAjtUuKgbh8rAs8vmk3neYmASq</code> on the fork · RPC <code class="num">https://rpc.trest.ajkadri.dev</code></p>
+            <p><a class="btn btn-secondary" href="#source" data-soon>GitHub</a></p>
+          </div>
+<pre class="code" aria-label="Code example"><code>import { addresses, exitQuote } from "./client.ts";
+
+const a = addresses(PROGRAM_ID, wallet.publicKey);
+const q = await exitQuote(chain, a, wallet); // simulated, read-only
+console.log(q.jitosolToUser, q.usdcToPool, q.price);</code></pre>
+        </div>
+      </section>
+
+      <!-- 8. FAQ & limitations -->
+      <section id="faq" class="wrap faq">
+        <p class="eyebrow">FAQ &amp; limitations</p>
+        <h2>Straight answers.</h2>
+        <details><summary>Is this live on mainnet?</summary><p>Not yet. Trest runs on a fork of Solana mainnet with test funds. The real Phoenix and Jito programs run on it, with prices copied from mainnet. The fork resets daily at 00:00 UTC, so test wallets and advances start fresh each day.</p></details>
+        <details><summary>Why a fork?</summary><p>It runs the same programs and market data as mainnet, so every rule is exercised for real, without anyone risking real money while Trest is being built.</p></details>
+        <details><summary>Where does the trading liquidity come from?</summary><p>On the fork, from a demo market maker that quotes around the live mainnet price. On mainnet, liquidity comes from Phoenix's own market makers.</p></details>
+        <details><summary>Is time sped up anywhere?</summary><p>Only in tests, to check settlement after months of rewards. The live fork runs in real time, so repayment there moves at the real staking rate.</p></details>
+        <details><summary>When is my advance repaid?</summary><p>When your stake's rewards have covered the advance plus a 3% fee, at real staking rates. If rates drop, the end date moves later; your deposit is never reduced to make up for it unless you choose to leave early.</p></details>
+        <details><summary>What does mainnet launch need?</summary><p>A funded pool to pay advances from, and Phoenix's standard onboarding for vault accounts (on the fork, a stand-in onboarding key is used).</p></details>
+        <details><summary>Where is it available?</summary><p>Not where Phoenix isn't available.</p></details>
+      </section>
+
+      <!-- 9. Final call to action -->
+      <section class="cta reveal">
+        <div class="wrap">
+          <h2>Let your stake rest. Trade with its rewards.</h2>
+          <p class="lede">A test wallet is made in your browser and funded with test SOL and JitoSOL. No sign-up.</p>
+          <a class="btn btn-primary" href="/app/">Open app <span aria-hidden="true">→</span></a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap footrow">
+        <a class="wordmark" href="/">Trest<i>.</i></a>
+        <nav aria-label="Footer">
+          <a href="/app/">App</a>
+          <a href="#source" data-soon>GitHub</a>
+          <a href="#video" data-soon>Video</a>
+          <a href="#source" data-soon>AI_USAGE.md</a>
+          <a href="/health">Network status</a>
+        </nav>
+        <p class="small">Built for the Solana Perps and Prediction Markets Hackathon. Mainnet fork · test funds · resets daily 00:00 UTC.</p>
+      </div>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

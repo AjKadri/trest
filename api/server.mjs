@@ -53,7 +53,7 @@ function bucket(ratePerSec, burst) {
   };
 }
 const rpcLimit = bucket(20, 60);            // 20 RPC calls/s, burst 60
-const provisionLimit = bucket(3 / 3600, 3); // 3 per hour
+const provisionLimit = bucket(20 / 3600, 20); // 20 new wallets per IP per hour (the app reuses a stored wallet)
 const onboardLimit = bucket(5 / 3600, 5);   // 5 per hour
 const healthLimit = bucket(2, 10);
 const wsConns = new Map();
@@ -139,7 +139,7 @@ async function provision(req, res, ip) {
   if (!PublicKey.isOnCurve(key.toBytes())) return json(res, 400, { error: "pubkey must be a wallet key (on the ed25519 curve), not a program address" });
   const existing = await forkRpc("getAccountInfo", [pk, { encoding: "base64", dataSlice: { offset: 0, length: 0 } }]).catch(() => null);
   if (existing?.value && existing.value.owner !== "11111111111111111111111111111111") return json(res, 400, { error: "pubkey is not a plain wallet account" });
-  if (!provisionLimit(ip)) return json(res, 429, { error: "rate limited: 3 wallets per hour per IP" }, { "retry-after": "1200" });
+  if (!provisionLimit(ip)) return json(res, 429, { error: "Too many new test wallets from your network (20 per hour). Wait a few minutes, then reload." }, { "retry-after": "180" });
   try {
     // Top up to exactly the provisioned amounts (idempotent; never adds on top of an existing balance).
     await forkRpc("surfnet_setAccount", [pk, { lamports: PROVISION_LAMPORTS }]);
@@ -376,6 +376,11 @@ const server = http.createServer(async (req, res) => {
       if (!healthLimit(ip)) return json(res, 429, { error: "rate limited" });
       try { return json(res, 200, await projection(), { "cache-control": "public, max-age=3600" }); }
       catch { return json(res, 502, { error: "projection data unavailable right now" }); }
+    }
+    if (url.pathname === "/api/proof" && req.method === "GET") {
+      // For the landing page: total SOL staked on mainnet (hourly, from the chain) and today's real fork transactions.
+      if (!healthLimit(ip)) return json(res, 429, { error: "rate limited" });
+      return json(res, 200, { stake: readJson("mainnet-stake.json"), proof: readJson("proof.json"), resetSchedule: "daily 00:00 UTC" }, { "cache-control": "public, max-age=60" });
     }
     if (url.pathname === "/api/onboard") {
       if (req.method !== "POST") return json(res, 405, { error: "POST only" });

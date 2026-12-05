@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import {
   AppError, PAUSED, V, api, chain, clearWallet, explain, exportKey, fmtDate, fmtSol, fmtUsd, loadWallet, newWallet,
-  readState, saveWallet, settleReady, solValue, stakeSolIxs, term, advanceCap, target, type State, type Wallet,
+  readState, saveWallet, settleReady, solValue, stakeSolIxs, term, advanceCap, target, RPC_URL, type State, type Wallet,
 } from "./lib.ts";
 import { HoldButton } from "./Hold.tsx";
 import { CopyBtn, Intro, Projection, StakeFlow, TxView } from "./parts.tsx";
@@ -25,7 +25,8 @@ export default function App() {
   const [resetSeen, setResetSeen] = useState(false);
   const [intro, setIntro] = useState(() => !seenIntro());
   const [tab, setTab] = useState<"trade" | "status" | "projection">("trade");
-  const [txView, setTxView] = useState<string | null>(null);
+  // /app/?tx=<signature> opens the in-app transaction view directly (used by the landing page proof links).
+  const [txView, setTxView] = useState<string | null>(() => new URLSearchParams(location.search).get("tx"));
   const [exitResult, setExitResult] = useState<{ minBack: bigint; executed: Split | null; sig: string | null } | null>(null);
   const toastId = useRef(0);
   const programId = useMemo(() => (health?.vault?.programId ? new PublicKey(health.vault.programId) : null), [health?.vault?.programId]);
@@ -183,7 +184,7 @@ export default function App() {
     const sig = await exitEarly(minBack);
     let executed: Split | null = null;
     if (sig) {
-      const tx = await fetch(`${location.origin}/`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: [sig, { encoding: "json", maxSupportedTransactionVersion: 0, commitment: "confirmed" }] }) }).then((r) => r.json());
+      const tx = await fetch(`${RPC_URL}/`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: [sig, { encoding: "json", maxSupportedTransactionVersion: 0, commitment: "confirmed" }] }) }).then((r) => r.json());
       const rd = tx?.result?.meta?.returnData?.data?.[0];
       if (rd) executed = V.decodeExitSplit(Buffer.from(rd, "base64"));
     }

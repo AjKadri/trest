@@ -32,16 +32,32 @@ function rebaseSlots(buf, mainnetSlot, forkSlot) {
   return n;
 }
 
-async function call(url, method, params) {
+async function call(url, method, params, timeoutMs = 10_000) {
   const r = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const j = await r.json();
   if (j.error) throw new Error(`${method}: ${JSON.stringify(j.error)}`);
   return j.result;
+}
+
+// Once an hour: total staked SOL from Solana mainnet (for the landing page). Two upstream calls/hour.
+const STAKE_STATUS = `${process.env.STATE_DIR ?? "/var/lib/solana-hack"}/status/mainnet-stake.json`;
+let stakeAt = 0;
+async function refreshStake() {
+  if (Date.now() - stakeAt < 3_600_000) return;
+  stakeAt = Date.now();
+  try {
+    const va = await call(UPSTREAM, "getVoteAccounts", [{ commitment: "finalized" }], 60_000);
+    const staked = [...va.current, ...va.delinquent].reduce((s, v) => s + v.activatedStake, 0);
+    const slot = await call(UPSTREAM, "getSlot", [{ commitment: "finalized" }]);
+    const out = { at: new Date().toISOString(), slot, stakedSol: Math.round(staked / 1e9), validators: va.current.length, source: "Solana mainnet RPC: getVoteAccounts (sum of activated stake)" };
+    writeFileSync(`${STAKE_STATUS}.tmp`, JSON.stringify(out)); renameSync(`${STAKE_STATUS}.tmp`, STAKE_STATUS);
+    console.log(`${new Date().toISOString()} mainnet stake: ${out.stakedSol} SOL staked across ${out.validators} validators`);
+  } catch (e) { stakeAt = Date.now() - 3_300_000; console.log(`${new Date().toISOString()} stake refresh ERROR ${scrub(e).slice(0, 160)}`); }
 }
 
 let n = 0, errors = 0, stopping = false, lastDelta = 0, lastForkSlot = 0, lastRebased = 0;
@@ -73,6 +89,7 @@ while (!stopping) {
     errors++;
     console.log(`${new Date().toISOString()} ERROR ${scrub(e?.cause?.message ?? e).slice(0, 200)}`);
   }
+  refreshStake(); // not awaited: never delays the oracle copy
   await new Promise((r) => setTimeout(r, Math.max(0, EVERY_MS - (Date.now() - t0))));
 }
 console.log(`${new Date().toISOString()} stopped after ${n} copies`);

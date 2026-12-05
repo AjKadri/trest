@@ -8,11 +8,11 @@ import { RpcChain } from "../chain.ts";
 import * as V from "../client.ts";
 
 const BASE = (process.argv[2] ?? "").replace(/\/$/, "");
-if (!BASE.startsWith("https://")) { console.error("usage: e2e-live.ts https://<public-host> [advance_usd]"); process.exit(2); }
+if (!/^https:\/\/|^http:\/\/127\.0\.0\.1:/.test(BASE)) { console.error("usage: e2e-live.ts https://<public-host>|http://127.0.0.1:<port> [advance_usd]"); process.exit(2); }
 const ADVANCE = BigInt(Math.round(Number(process.argv[3] ?? "40") * 1e6));
 const health: any = await (await fetch(`${BASE}/health`)).json();
 const programId = new PublicKey(health.vault.programId);
-const chain = new RpcChain(BASE);
+const chain = new RpcChain(BASE, false, BASE.replace(/^http/, "ws")); // explicit WS: same host and port as the RPC
 const user = Keypair.generate();
 const a = V.addresses(programId, user.publicKey);
 const sigs: Record<string, string | null> = {};

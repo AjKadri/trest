@@ -22,3 +22,8 @@ keys/
 
 # Review recordings and screenshots (sent to the reviewer, not committed)
 review/
+
+# Server-side Caddy render, backups and validation log
+infra/caddy/rendered/
+infra/caddy/backup/
+infra/caddy/validate.log

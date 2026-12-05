@@ -1,0 +1,10 @@
+[Unit]
+Description=Solana Hack: real fork transactions for the landing page proof section (after each boot)
+After=sh-api.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/solana-hack/infra/proof.sh
+TimeoutStartSec=600
+StandardOutput=append:/var/lib/solana-hack/logs/proof.log
+StandardError=append:/var/lib/solana-hack/logs/proof.log

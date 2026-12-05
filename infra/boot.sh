@@ -51,4 +51,6 @@ done
 
 secs=$(( $(date +%s) - t0 ))
 printf '{"at":"%s","seconds":%d}\n' "$(date -u +%FT%TZ)" "$secs" > "$STATUS/last-boot.json"
+rm -f "$STATUS/proof.json"
+systemctl start --no-block sh-proof.service   # fresh proof transactions for the landing page
 log "done in ${secs}s"
