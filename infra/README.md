@@ -19,6 +19,7 @@ infra/sidecar.mjs: copies Phoenix's oracle state mainnet -> fork every 3 s
 | `sh-api.service` | Gateway, as an unprivileged dynamic user. |
 | `sh-reset.timer` → `sh-reset.service` | `reset.sh` daily at 00:00 UTC. |
 | `sh-boot.service` | Runs `boot.sh` after a server restart. |
+| `sh-watchdog.timer` → `sh-watchdog.service` | Every minute: if the fork died or stopped answering (and no boot/reset is running), run the reset job. |
 
 ## Operations
 
@@ -30,8 +31,12 @@ curl -s https://$PUBLIC_HOST/health | jq .
 ```
 
 `boot.sh` setup (`fork-tools/setup.ts`): loads Phoenix and the SOL-PERP market, applies the **fork-only**
-onboarding workaround (copies Phoenix's onboarder permission record to our onboarder key), funds the advance pool
-with fork USDC, then runs `infra/hooks/deploy-vault.sh` if it exists (M1).
+onboarding workaround (copies Phoenix's onboarder permission record to our onboarder key), then runs `infra/hooks/deploy-vault.sh`: deploys the vault program at its stable ID (`VAULT_PROGRAM_ID`, keypair in
+`$STATE_DIR/keys`), initialises its config and seeds its advance pool PDA with fork USDC.
+
+The gateway also serves `POST /api/onboard {pubkey}`: **fork-only** Phoenix onboarding of a vault's Phoenix account,
+signed by our onboarder key (on mainnet this is Phoenix's own onboarding). The sidecar rebases mainnet slot numbers
+in the copied oracle into the fork's slot frame (Surfpool's slots drift from mainnet).
 
 ## Files on the server
 
@@ -39,7 +44,7 @@ with fork USDC, then runs `infra/hooks/deploy-vault.sh` if it exists (M1).
   environment, never argv.
 - `/opt/solana-hack/infra/config.env`: non-secret settings, incl. `PUBLIC_HOST` (see `config.env.example`).
 - `/var/lib/solana-hack/status/*.json`: boot, reset, sidecar, pool and market status read by `/health`.
-- `/var/lib/solana-hack/keys/`: fork-only keys (onboarder, advance pool), mode 600.
+- `/var/lib/solana-hack/keys/`: fork-only keys (onboarder, vault program ID, vault admin), mode 600.
 - `/var/lib/solana-hack/logs/`: fork, setup, sidecar, reset logs.
 
 ## Checks
