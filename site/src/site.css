@@ -184,3 +184,7 @@ h2 { font-size: clamp(30px, 4.6vw, 54px); line-height: 1.02; letter-spacing: -0.
 .howstep:not(.on) h3, .howstep:not(.on) p, .howstep:not(.on) .n { color: var(--muted); }
 .hv .k { opacity: 1; }
 .hv-stake .k { color: #e7e1d4; }
+
+/* Problem figure: number and unit on one line. */
+.stat-xl { font-size: clamp(34px, 4.4vw, 58px); white-space: nowrap; }
+@media (max-width: 420px) { .stat-xl { font-size: 30px; } }

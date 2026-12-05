@@ -40,7 +40,7 @@ export function clearWallet() { store.clear(); }
 export const exportKey = (w: Wallet) => bs58.encode(w.kp.secretKey);
 
 // ------------------------------------------------------------------ errors
-export class AppError extends Error { constructor(public kind: "paused" | "reset" | "rate" | "balance" | "rule" | "other", msg: string) { super(msg); } }
+export class AppError extends Error { constructor(public kind: "paused" | "reset" | "rate" | "balance" | "rule" | "network" | "other", msg: string) { super(msg); } }
 export const PAUSED = "Prices paused, try again in a minute.";
 const VAULT_ERRORS: Record<number, [AppError["kind"], string]> = {
   6000: ["rule", "New advances are paused by the admin."], 6001: ["rule", "You already have an advance open."],
@@ -55,6 +55,7 @@ export function explain(r: { ok: boolean; err?: string; logs: string[] }): AppEr
   const custom = text.match(/custom program error: 0x([0-9a-f]+)/i);
   const code = custom ? parseInt(custom[1], 16) : null;
   if (code && VAULT_ERRORS[code]) return new AppError(...VAULT_ERRORS[code]);
+  if (/Failed to fetch|NetworkError|fetch failed|ERR_INTERNET|ECONNREFUSED/i.test(text)) return new AppError("network", NETWORK_DOWN);
   if (/429|Too Many Requests|rate limited/i.test(text)) return new AppError("rate", "Too many requests from your network. Wait a moment and try again.");
   if (/insufficient (funds|lamports)|0x1\b|Attempt to debit an account but found no record/i.test(text)) return new AppError("balance", "Not enough balance for this.");
   if (/AccountNotFound|could not find account|account not found/i.test(text)) return new AppError("reset", "Some of your accounts are missing.");
@@ -64,8 +65,10 @@ export function explain(r: { ok: boolean; err?: string; logs: string[] }): AppEr
 }
 
 // ------------------------------------------------------------------ gateway API
+export const NETWORK_DOWN = "Network is down, back shortly.";
 export async function api(path: string, body?: unknown) {
-  const r = await fetch(`${API_URL}${path}`, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  // A failed fetch means the gateway can't be reached: say so plainly instead of "Failed to fetch".
+  const r = await fetch(`${API_URL}${path}`, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => { throw new AppError("network", NETWORK_DOWN); });
   const j = await r.json().catch(() => ({}));
   if (r.status === 429) throw new AppError("rate", j.error ?? "Too many requests. Wait a moment and try again.");
   if (!r.ok && path !== "/health") throw new AppError(r.status >= 500 ? "paused" : "other", j.error ?? `HTTP ${r.status}`);

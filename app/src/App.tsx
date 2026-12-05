@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import {
   AppError, PAUSED, V, api, chain, clearWallet, explain, exportKey, fmtDate, fmtSol, fmtUsd, loadWallet, newWallet,
-  readState, saveWallet, settleReady, solValue, stakeSolIxs, term, advanceCap, target, RPC_URL, API_URL, type State, type Wallet,
+  readState, saveWallet, settleReady, solValue, stakeSolIxs, term, advanceCap, target, RPC_URL, API_URL, NETWORK_DOWN, type State, type Wallet,
 } from "./lib.ts";
 import { HoldButton } from "./Hold.tsx";
 import { CopyBtn, Intro, Projection, StakeFlow, TxView } from "./parts.tsx";
@@ -56,7 +56,8 @@ export default function App() {
     catch (e: any) { setError(e instanceof AppError ? e : new AppError("other", String(e?.message ?? e))); }
     finally { setBusy(null); }
   }, []);
-  useEffect(() => { if (wallet && !wallet.provisioned) provision(wallet); }, []); // eslint-disable-line
+  // Fund the test wallet on first visit, and again as soon as the network is back if that failed.
+  useEffect(() => { if (wallet && !wallet.provisioned && netFails === 0 && !busy) provision(wallet); }, [netFails === 0, health === null]); // eslint-disable-line
   const startOver = () => { clearWallet(); setSt(null); setResetSeen(false); setError(null); setExitResult(null); setTab("trade"); const w = newWallet(); setWallet(w); provision(w); };
 
   // ---------------------------------------------------------------- transactions: outcome first, then the in-app tx view
@@ -75,7 +76,7 @@ export default function App() {
   };
   const run = async (what: string, fn: () => Promise<void>) => {
     setBusy(what); setError(null);
-    try { await fn(); } catch (e: any) { setError(e instanceof AppError ? e : new AppError(/fetch|network/i.test(String(e)) ? "paused" : "other", String(e?.message ?? e).slice(0, 200))); }
+    try { await fn(); } catch (e: any) { setError(e instanceof AppError ? e : /fetch|network/i.test(String(e)) ? new AppError("network", NETWORK_DOWN) : new AppError("other", String(e?.message ?? e).slice(0, 200))); }
     finally { setBusy(null); await refresh(); }
   };
 
@@ -90,7 +91,7 @@ export default function App() {
   return (
     <Shell wallet={wallet} st={st} onStartOver={startOver}>
       {netDown && st && <div className="note err" role="alert" style={{ marginTop: 16 }}>Network is down, back shortly. Trading and confirmations are paused; your test wallet is safe in this browser. Retrying every few seconds.</div>}
-      {error && <div className={`note ${error.kind === "rate" || error.kind === "paused" ? "paused" : "err"}`} role="alert" style={{ marginTop: 16 }}>{error.message} <button className="btn btn-tertiary" onClick={() => setError(null)}>Dismiss</button></div>}
+      {error && error.kind !== "network" && <div className={`note ${error.kind === "rate" || error.kind === "paused" ? "paused" : "err"}`} role="alert" style={{ marginTop: 16 }}>{error.message} <button className="btn btn-tertiary" onClick={() => setError(null)}>Dismiss</button></div>}
       {exitResult && <ExitDone r={exitResult} onView={setTxView} onClose={() => setExitResult(null)} />}
       {intro && idle ? <Intro onDone={() => { try { localStorage.setItem(INTRO_KEY, "1"); } catch { /* ignore */ } setIntro(false); }} />
         : !st || !programId ? (netDown ? <NetworkDown /> : <Loading />)
