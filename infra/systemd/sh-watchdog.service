@@ -1,0 +1,8 @@
+[Unit]
+Description=Solana Hack: restart the fork if it crashed
+
+[Service]
+Type=oneshot
+ExecStart=/opt/solana-hack/infra/watchdog.sh
+StandardOutput=append:/var/lib/solana-hack/logs/watchdog.log
+StandardError=append:/var/lib/solana-hack/logs/watchdog.log

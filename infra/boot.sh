@@ -11,6 +11,8 @@ t0=$(date +%s)
 install -d -m 755 "$STATE_DIR" "$STATUS"
 install -d -m 700 "$STATE_DIR/keys"
 install -d -m 750 "$STATE_DIR/logs"
+exec 8>"$STATE_DIR/boot.lock"
+flock -n 8 || { log "another boot is running"; exit 1; }
 
 log "stopping sidecar and fork (if running)"
 systemctl stop sh-sidecar.service sh-fork.service 2>/dev/null || true

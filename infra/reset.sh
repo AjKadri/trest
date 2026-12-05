@@ -9,7 +9,8 @@ flock -n 9 || { echo "reset already running"; exit 1; }
 started=$(date -u +%FT%TZ)
 echo "$started reset: stopping sidecar, then fork"
 systemctl stop sh-sidecar.service
-systemctl stop sh-fork.service
+systemctl stop sh-fork.service || true
 "$APP_DIR/infra/boot.sh"
-printf '{"at":"%s","finishedAt":"%s"}\n' "$started" "$(date -u +%FT%TZ)" > "$STATE_DIR/status/last-reset.json"
+reason="$(cat "$STATE_DIR/reset-reason" 2>/dev/null || echo "scheduled or manual")"; rm -f "$STATE_DIR/reset-reason"
+printf '{"at":"%s","finishedAt":"%s","reason":"%s"}\n' "$started" "$(date -u +%FT%TZ)" "$reason" > "$STATE_DIR/status/last-reset.json"
 echo "$(date -u +%FT%TZ) reset: done"
