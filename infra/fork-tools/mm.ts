@@ -38,6 +38,9 @@ async function inventorySol() {
 const status = (v: object) => { const p = `${STATE_DIR}/status/mm.json`; writeFileSync(`${p}.tmp`, JSON.stringify(v)); renameSync(`${p}.tmp`, p); };
 
 const REFRESH_MS = Number(process.env.MM_REFRESH_MS ?? 30_000);
+// Requote when the mid moves this many ticks (2 ticks ≈ 3.6 bps): quotes stay within ~5 bps of the mark with
+// about half the transactions of requoting on every tick.
+const REQUOTE_TICKS = Number(process.env.MM_REQUOTE_TICKS ?? 2);
 let n = 0, errors = 0, skipped = 0, quoting = false, stopping = false;
 let last = { mid: 0, inv: 0, at: 0 };
 process.on("SIGTERM", () => { stopping = true; });
@@ -56,7 +59,7 @@ while (!stopping) {
       const mid = o.ticks + skew;
       // Requote only when something changed: the mid moved, we were filled, or the quotes are 30 s old.
       // Every requote is a transaction the fork keeps in memory, so this keeps the fork small.
-      if (quoting && mid === last.mid && inv === last.inv && Date.now() - last.at < REFRESH_MS) {
+      if (quoting && Math.abs(mid - last.mid) < REQUOTE_TICKS && inv === last.inv && Date.now() - last.at < REFRESH_MS) {
         status({ at: new Date().toISOString(), quoting, bid: (mid - LEVELS[0][0]) / 100, ask: (mid + LEVELS[0][0]) / 100, mark: o.ticks / 100, spreadBpsEachSide: +((LEVELS[0][0] / o.ticks) * 1e4).toFixed(2), inventorySol: inv, depthSolEachSide: LEVELS.reduce((s, l) => s + l[1], 0), oracleAgeMs: o.ageMs, requotes: n, skipped: ++skipped, errors });
         await new Promise((r) => setTimeout(r, Math.max(0, EVERY_MS - (Date.now() - t0))));
         continue;
