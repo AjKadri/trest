@@ -32,12 +32,19 @@ export default function App() {
   const programId = useMemo(() => (health?.vault?.programId ? new PublicKey(health.vault.programId) : null), [health?.vault?.programId]);
 
   // ---------------------------------------------------------------- polling
-  const refreshHealth = useCallback(async () => { try { setHealth(await api("/health")); } catch { /* keep last */ } }, []);
+  // Network state: consecutive failures to reach the gateway (/health). Never fail silently.
+  const [netFails, setNetFails] = useState(0);
+  const refreshHealth = useCallback(async () => {
+    try {
+      const r = await fetch(`${API_URL}/health`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+      setHealth(await r.json()); setNetFails(0);
+    } catch { setNetFails((n) => n + 1); }
+  }, []);
   const refresh = useCallback(async () => {
     if (!wallet || !programId) return null;
     try { const s = await readState(programId, wallet.kp.publicKey); setSt(s); return s; } catch { return null; }
   }, [wallet, programId]);
-  useEffect(() => { refreshHealth(); const t = setInterval(refreshHealth, 10_000); return () => clearInterval(t); }, [refreshHealth]);
+  useEffect(() => { refreshHealth(); const t = setInterval(refreshHealth, netFails > 0 ? 5_000 : 10_000); return () => clearInterval(t); }, [refreshHealth, netFails > 0]); // eslint-disable-line
   useEffect(() => { refresh(); const t = setInterval(refresh, 3_000); return () => clearInterval(t); }, [refresh]);
   const forkStarted = health?.fork?.startedAt ? Date.parse(health.fork.startedAt) : 0;
   useEffect(() => { if (wallet?.provisioned && forkStarted > Date.parse(wallet.createdAt)) setResetSeen(true); }, [forkStarted, wallet]);
@@ -74,16 +81,19 @@ export default function App() {
 
   if (resetSeen) return <Shell wallet={null} st={null} onStartOver={startOver}><ResetScreen onStart={startOver} /></Shell>;
   // Paused: trading check failing, fork down, or no demo liquidity near the price.
-  const paused = !!health && (health.checks?.tradingOk === false || health.checks?.forkUp === false || health.checks?.marketMakerQuoting === false);
+  // Down: the gateway can't be reached (after 2 failures, or the first one if nothing has loaded yet).
+  const netDown = netFails >= 2 || (netFails >= 1 && !health);
+  const paused = netDown || (!!health && (health.checks?.tradingOk === false || health.checks?.forkUp === false || health.checks?.marketMakerQuoting === false));
   const v = st?.vault;
   const idle = !v || v.status === V.ST.IDLE;
 
   return (
     <Shell wallet={wallet} st={st} onStartOver={startOver}>
+      {netDown && st && <div className="note err" role="alert" style={{ marginTop: 16 }}>Network is down, back shortly. Trading and confirmations are paused; your test wallet is safe in this browser. Retrying every few seconds.</div>}
       {error && <div className={`note ${error.kind === "rate" || error.kind === "paused" ? "paused" : "err"}`} role="alert" style={{ marginTop: 16 }}>{error.message} <button className="btn btn-tertiary" onClick={() => setError(null)}>Dismiss</button></div>}
       {exitResult && <ExitDone r={exitResult} onView={setTxView} onClose={() => setExitResult(null)} />}
       {intro && idle ? <Intro onDone={() => { try { localStorage.setItem(INTRO_KEY, "1"); } catch { /* ignore */ } setIntro(false); }} />
-        : !st || !programId ? <Loading />
+        : !st || !programId ? (netDown ? <NetworkDown /> : <Loading />)
         : idle ? <DepositAdvance st={st} busy={busy} paused={paused} onConfirm={(asset, amount, advance) => run("Taking your advance…", () => takeAdvance(asset, amount, advance))} />
         : v!.status === V.ST.DEPOSITED ? (
           <section className="section stack">
@@ -231,6 +241,16 @@ function Shell({ wallet, st, onStartOver, children }: { wallet: Wallet | null; s
       <main>{children}</main>
       <footer>Test wallet on a mainnet fork. Test funds only. Real Phoenix and Jito programs; prices from mainnet. <a href={`${API_URL}/health`} target="_blank" rel="noreferrer">Network status</a></footer>
     </div>
+  );
+}
+
+function NetworkDown() {
+  return (
+    <section className="section stack" role="alert">
+      <p className="eyebrow">Network</p>
+      <h2>Network is down, back shortly.</h2>
+      <p className="lede">We can't reach the Trest network right now. Your test wallet is saved in this browser, so nothing is lost. This page retries every few seconds.</p>
+    </section>
   );
 }
 

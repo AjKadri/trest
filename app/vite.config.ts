@@ -13,5 +13,5 @@ export default defineConfig({
   },
   define: { global: "globalThis" },
   server: { fs: { allow: [".."] } },
-  build: { target: "es2022", chunkSizeWarningLimit: 4000 },
+  build: { sourcemap: false, target: "es2022", chunkSizeWarningLimit: 4000 },
 });

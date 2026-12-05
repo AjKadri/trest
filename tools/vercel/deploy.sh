@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy the static landing page (/) and app (/app/) to the Vercel project "trest" (https://trest.vercel.app).
+# Deploy the static landing page (/) and app (/app/) to the Vercel project "trest" (https://trest-finance.vercel.app).
 # Token: $VERCEL_TOKEN, or the git-ignored file .vercel-token at the repo root (mode 600). Never committed, never echoed.
 # Usage: tools/vercel/deploy.sh check   -> create/find the project and print its assigned domain (no deployment)
 #        tools/vercel/deploy.sh deploy  -> build both pages and deploy to production

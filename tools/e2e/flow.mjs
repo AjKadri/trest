@@ -5,14 +5,14 @@ import { mkdirSync, writeFileSync, renameSync, readdirSync } from "node:fs";
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const WIDTH = Number(arg("width", 1280)), ASSET = arg("asset", "jitosol"), PACE = arg("pace", "human"), OUT = arg("out", "out");
-const HOST = "fork.2-29-11-26.sslip.io", URL = `https://${HOST}/app/`;
+const URL = arg("url", "https://trest-finance.vercel.app/app/");
 const mobile = WIDTH < 600;
 mkdirSync(OUT, { recursive: true });
 const tag = `${WIDTH}px-${ASSET}`;
 const pause = (ms) => new Promise((r) => setTimeout(r, PACE === "human" ? ms : Math.min(ms, 300)));
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1).padStart(5)}s]`, ...a);
 
-const browser = await chromium.launch({ channel: "chrome", headless: true, args: [`--host-resolver-rules=MAP ${HOST} 2.29.11.26`] });
+const browser = await chromium.launch({ channel: "chrome", headless: true });
 const size = mobile ? { width: 375, height: 812 } : { width: 1280, height: 860 };
 const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: mobile ? 2 : 1, isMobile: mobile, hasTouch: mobile, recordVideo: { dir: OUT, size } });
 const page = await ctx.newPage();
@@ -102,9 +102,9 @@ try {
 
   // Signatures for this wallet, from the fork's RPC.
   const wallet = await page.evaluate(() => JSON.parse(localStorage.getItem("advance.testWallet.v1")));
-  marks.sigs = await page.evaluate(async () => {
+  marks.sigs = await page.evaluate(async (API) => {
     const pk = document.querySelector(".chip")?.getAttribute("title");
-    const rpc = (m, p) => fetch("/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: m, params: p }) }).then((r) => r.json()).then((j) => j.result);
+    const rpc = (m, p) => fetch(`${API}/`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: m, params: p }) }).then((r) => r.json()).then((j) => j.result);
     const sigs = (await rpc("getSignaturesForAddress", [pk, { limit: 30 }])).reverse();
     const out = [];
     for (const x of sigs) {
@@ -114,7 +114,7 @@ try {
       out.push(`${what.padEnd(22)} ${x.signature}${x.err ? " ERR" : ""}`);
     }
     return { wallet: pk, sigs: out };
-  });
+  }, arg("api", "https://trest-api.ajkadri.dev"));
   void wallet;
   log("signatures collected");
 } catch (e) {

@@ -6,5 +6,5 @@ export default defineConfig({
   base: "/",
   resolve: { alias: { "@app": fileURLToPath(new URL("../app/src", import.meta.url)) } },
   server: { fs: { allow: [".."] } },
-  build: { target: "es2022" },
+  build: { sourcemap: false, target: "es2022" },
 });

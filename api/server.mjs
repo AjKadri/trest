@@ -40,7 +40,7 @@ const WS_METHODS = new Set([
 ]);
 
 // ---------- allowed browser origins ----------
-// ALLOWED_ORIGINS (config.env): comma-separated, e.g. https://trest.vercel.app. Localhost is always allowed for
+// ALLOWED_ORIGINS (config.env): comma-separated, e.g. https://trest-finance.vercel.app. Localhost is always allowed for
 // development. Requests without an Origin header (curl, scripts, server-side SDKs) are not browser requests.
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "").split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean));
 const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;

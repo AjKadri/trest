@@ -1,9 +1,9 @@
 # Fork infrastructure
 
 **Where things run:** the landing page (`/`) and app (`/app/`) are static builds on Vercel at
-**https://trest.vercel.app** (`tools/vercel/deploy.sh`). The fork, gateway, sidecar, market maker and timers run on
+**https://trest-finance.vercel.app** (`tools/vercel/deploy.sh`). The fork, gateway, sidecar, market maker and timers run on
 the VPS behind Caddy at **https://trest-api.ajkadri.dev** (public RPC + WebSocket at `/`, `/health`, `/api/*`).
-The gateway accepts browser requests only from `ALLOWED_ORIGINS` (https://trest.vercel.app) and localhost.
+The gateway accepts browser requests only from `ALLOWED_ORIGINS` (https://trest-finance.vercel.app) and localhost.
 
 A Surfpool mainnet fork (real Phoenix and Jito programs, test funds) on one server, behind an HTTPS gateway.
 

@@ -1,6 +1,6 @@
 # App (M2: plain flow on the fork)
 
-Vite + React, built to static files and served at `/app/` on Vercel (https://trest.vercel.app/app/). It talks to the
+Vite + React, built to static files and served at `/app/` on Vercel (https://trest-finance.vercel.app/app/). It talks to the
 gateway on the VPS, set at build time with `VITE_API_URL` (https://trest-api.ajkadri.dev): the public
 RPC/WebSocket proxy at `/`, plus `/health`, `/api/provision`, `/api/onboard` (fork-only) and `/api/projection`.
 

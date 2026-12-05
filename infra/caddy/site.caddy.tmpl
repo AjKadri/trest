@@ -1,6 +1,6 @@
 # Trest on this server. This is OUR imported file (/etc/caddy/solana-hack.caddy); other sites are never touched.
 # Rendered by infra/deploy.sh from config.env: __API_HOST__ (= PUBLIC_HOST), __API_PORT__ (and __LEGACY_HOST__ while kept).
-# The site and app are static on Vercel (https://trest.vercel.app); this host serves only the gateway:
+# The site and app are static on Vercel (https://trest-finance.vercel.app); this host serves only the gateway:
 # public fork RPC + WebSocket at /, /health and /api/*. The gateway itself enforces the browser-origin allowlist.
 __API_HOST__ {
 	encode zstd gzip

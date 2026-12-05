@@ -6,8 +6,8 @@ import { mkdirSync } from "node:fs";
 
 const OUT = process.argv[process.argv.indexOf("--out") + 1] || "out";
 mkdirSync(OUT, { recursive: true });
-const HOST = "fork.2-29-11-26.sslip.io", URL = `https://${HOST}/app/`;
-const browser = await chromium.launch({ channel: "chrome", headless: true, args: [`--host-resolver-rules=MAP ${HOST} 2.29.11.26`] });
+const URL = process.argv[process.argv.indexOf("--url") + 1]?.startsWith("http") ? process.argv[process.argv.indexOf("--url") + 1] : "https://trest-finance.vercel.app/app/";
+const browser = await chromium.launch({ channel: "chrome", headless: true });
 const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1).padStart(5)}s]`, ...a);
 const result = {};

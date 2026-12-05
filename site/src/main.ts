@@ -81,5 +81,7 @@ fetch(`${API}/api/proof`).then((r) => r.json()).then((d) => {
   }
   for (const r of d.proof?.rejected ?? []) { const li = document.createElement("li"); li.className = "small"; li.textContent = `✓ ${r}`; ul.append(li); }
 }).catch(() => {
-  document.getElementById("txs")!.innerHTML = `<li class="small">Couldn't load today's transactions right now.</li>`;
+  document.getElementById("txs")!.innerHTML = `<li class="small">Network is down, back shortly. Today's transactions will show when it is back.</li>`;
+  document.getElementById("staked")?.closest(".stat-xl")?.remove();
+  document.getElementById("staked-src")!.textContent = "";
 });
