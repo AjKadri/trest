@@ -13,8 +13,7 @@ const EVERY_MS = Number(process.env.MM_MS ?? 3000);
 const STALE_MS = Number(process.env.MM_STALE_MS ?? 30_000);
 // Levels: [ticks from mid, SOL]. 1 tick = $0.01 (~1.8 bps at $56), so the best quotes sit ~2 bps each side.
 const LEVELS: [number, number][] = [[1, 10], [3, 15], [6, 25]];
-const MAX_INVENTORY_SOL = Number(process.env.MM_MAX_INVENTORY ?? 150);
-const FLATTEN_SOL = Number(process.env.MM_FLATTEN_SOL ?? 100);
+const MAX_INVENTORY_SOL = Number(process.env.MM_MAX_INVENTORY ?? 2000); // quote both sides until this (fork-only, well funded)
 const ORACLE = "2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC";
 
 const mm: Keypair = loadOrCreateKey("fork-mm");
@@ -56,7 +55,7 @@ while (!stopping) {
       status({ at: new Date().toISOString(), quoting, reason: "oracle stale", oracleAgeMs: o.ageMs, errors });
     } else {
       const inv = await inventorySol();
-      const skew = -Math.max(-5, Math.min(5, Math.round(inv / 20))); // lean against inventory, 1 tick per 20 SOL
+      const skew = -Math.max(-3, Math.min(3, Math.round(inv / 40))); // lean against inventory, 1 tick per 40 SOL, max 3 ticks (best quote stays within ~7 bps)
       const mid = o.ticks + skew;
       // Requote only when something changed: the mid moved, we were filled, or the quotes are 30 s old.
       // Every requote is a transaction the fork keeps in memory, so this keeps the fork small.
@@ -71,14 +70,9 @@ while (!stopping) {
         if (inv > -MAX_INVENTORY_SOL) orders.push({ side: Side.Ask, ticks: mid + off, size });
       }
       const place = [];
-      // Inventory builds up when our quotes cross stale orders left in the copied mainnet book. Above
-      // FLATTEN_SOL, work it back toward zero with a market order (after cancelling our own quotes, so no self-trade).
-      if (Math.abs(inv) > FLATTEN_SOL) {
-        const size = Math.min(50, Math.abs(inv)).toFixed(2);
-        const packet = await px.orderPackets.buildMarketOrderPacket({ symbol: "SOL", side: inv > 0 ? Side.Ask : Side.Bid, baseUnits: size });
-        place.push(...(await w3(px.ixs.buildPlaceMarketOrder({ authority: A, symbol: "SOL", orderPacket: packet, traderPdaIndex: 0, traderSubaccountIndex: 0 }))));
-        console.log(`${new Date().toISOString()} mm: inventory ${inv} SOL, flattening ${size} SOL`);
-      }
+      // No flattening: inventory comes from our quotes crossing stale orders in the copied mainnet book, is
+      // harmless on the fork (5M fork USDC behind it), and is handled by leaning prices (skew above).
+      // A market order to flatten failed in thin books and took the whole requote down with it.
       for (const q of orders) {
         const packet = await px.orderPackets.buildLimitOrderPacket({ symbol: "SOL", side: q.side, priceUsd: (q.ticks / 100).toFixed(2), baseUnits: String(q.size) });
         place.push(...(await w3(px.ixs.buildPlaceLimitOrder({ authority: A, symbol: "SOL", orderPacket: packet, traderPdaIndex: 0, traderSubaccountIndex: 0 }))));
