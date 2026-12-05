@@ -247,7 +247,8 @@ async function health() {
   if (side?.lastCopyAt) {
     out.oracle.ageSec = Math.round((Date.now() - Date.parse(side.lastCopyAt)) / 1000);
     out.oracle.mainnetSlotAtCopy = side.mainnetSlot;
-    if (out.oracle.solOnchainUpdateSlot) out.oracle.onchainLagSlots = side.mainnetSlot - out.oracle.solOnchainUpdateSlot;
+    out.oracle.forkSlotAtCopy = side.forkSlot; out.oracle.mainnetMinusForkSlots = side.slotDelta;
+    if (out.oracle.solOnchainUpdateSlot && side.forkSlot) out.oracle.onchainLagSlots = side.forkSlot - out.oracle.solOnchainUpdateSlot;
     out.oracle.stale = out.oracle.ageSec > ORACLE_STALE_SEC;
   }
   // The gateway runs as an unprivileged dynamic user, so it checks the sidecar's PID from its status file

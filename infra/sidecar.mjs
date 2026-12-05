@@ -1,6 +1,12 @@
 // Oracle sidecar: copy Phoenix's PerpAssetMap (oracle + mark prices) from mainnet into the fork every SIDECAR_MS.
 // Dependency-free Node (no tsx) to keep memory low. Upstream URL comes from the environment and is never logged.
 // Writes $STATE_DIR/status/sidecar.json after every successful copy; /health reads it.
+//
+// Slot rebasing: Surfpool produces slots a little slower than mainnet, so minutes after boot the fork's
+// clock is behind the mainnet slots stored in the oracle (lastUpdateSlot etc.). Phoenix then sees an
+// oracle "from the future" and panics on the negative age. Before writing, every u64 in the account that
+// is a recent mainnet slot is shifted into the fork's slot frame (slot - (mainnet_slot - fork_slot)).
+// Prices and millisecond timestamps are untouched. Fork-only.
 import { writeFileSync, renameSync } from "node:fs";
 
 const UPSTREAM = process.env.HELIUS_RPC_URL;
@@ -12,6 +18,19 @@ const EVERY_MS = Number(process.env.SIDECAR_MS ?? 3000);
 
 // Never let the upstream URL (it carries the key) reach a log line.
 const scrub = (s) => String(s).split(UPSTREAM).join("<upstream>").replace(/api-key=[^&\s"']+/gi, "api-key=<redacted>");
+
+const SLOT_WINDOW_BACK = 2_000_000n; // ~9 days of slots
+function rebaseSlots(buf, mainnetSlot, forkSlot) {
+  const delta = BigInt(mainnetSlot) - BigInt(forkSlot);
+  if (delta === 0n) return 0;
+  const lo = BigInt(mainnetSlot) - SLOT_WINDOW_BACK, hi = BigInt(mainnetSlot) + 1000n;
+  let n = 0;
+  for (let o = 0; o + 8 <= buf.length; o += 8) {
+    const v = buf.readBigUInt64LE(o);
+    if (v >= lo && v <= hi) { let r = v - delta; if (r > BigInt(forkSlot)) r = BigInt(forkSlot); buf.writeBigUInt64LE(r, o); n++; }
+  }
+  return n;
+}
 
 async function call(url, method, params) {
   const r = await fetch(url, {
@@ -25,7 +44,7 @@ async function call(url, method, params) {
   return j.result;
 }
 
-let n = 0, errors = 0, stopping = false;
+let n = 0, errors = 0, stopping = false, lastDelta = 0, lastForkSlot = 0, lastRebased = 0;
 process.on("SIGTERM", () => { stopping = true; });
 process.on("SIGINT", () => { stopping = true; });
 
@@ -33,19 +52,23 @@ while (!stopping) {
   const t0 = Date.now();
   try {
     const res = await call(UPSTREAM, "getMultipleAccounts", [ACCOUNTS, { encoding: "base64", commitment: "confirmed" }]);
+    const forkSlot = await call(FORK, "getSlot", [{ commitment: "processed" }]);
+    let rebased = 0;
     for (let i = 0; i < ACCOUNTS.length; i++) {
       const v = res.value[i];
       if (!v) continue;
+      const buf = Buffer.from(v.data[0], "base64");
+      rebased += rebaseSlots(buf, res.context.slot, forkSlot);
       await call(FORK, "surfnet_setAccount", [ACCOUNTS[i], {
-        lamports: v.lamports, owner: v.owner, executable: v.executable,
-        data: Buffer.from(v.data[0], "base64").toString("hex"),
+        lamports: v.lamports, owner: v.owner, executable: v.executable, data: buf.toString("hex"),
       }]);
     }
+    lastDelta = res.context.slot - forkSlot; lastForkSlot = forkSlot; lastRebased = rebased;
     n++;
     const tmp = `${STATUS}.tmp`;
-    writeFileSync(tmp, JSON.stringify({ lastCopyAt: new Date().toISOString(), mainnetSlot: res.context.slot, copies: n, errors, pid: process.pid }));
+    writeFileSync(tmp, JSON.stringify({ lastCopyAt: new Date().toISOString(), mainnetSlot: res.context.slot, forkSlot: lastForkSlot, slotDelta: lastDelta, rebasedFields: lastRebased, copies: n, errors, pid: process.pid }));
     renameSync(tmp, STATUS);
-    if (n === 1 || n % 100 === 0) console.log(`${new Date().toISOString()} copy#${n} mainnet_slot=${res.context.slot} ms=${Date.now() - t0}`);
+    if (n === 1 || n % 100 === 0) console.log(`${new Date().toISOString()} copy#${n} mainnet_slot=${res.context.slot} fork_slot=${lastForkSlot} delta=${lastDelta} rebased=${lastRebased} ms=${Date.now() - t0}`);
   } catch (e) {
     errors++;
     console.log(`${new Date().toISOString()} ERROR ${scrub(e?.cause?.message ?? e).slice(0, 200)}`);
