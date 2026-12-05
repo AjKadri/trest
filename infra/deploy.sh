@@ -37,7 +37,7 @@ SITE=/etc/caddy/solana-hack.caddy
 grep -q "^import $SITE" /etc/caddy/Caddyfile || { echo "Caddyfile does not import $SITE: not touching Caddy, ask the owner"; exit 1; }
 mkdir -p infra/caddy/rendered infra/caddy/backup
 R=infra/caddy/rendered/solana-hack.caddy
-sed -e "s/__SITE_HOST__/$PUBLIC_SITE_HOST/" -e "s/__RPC_HOST__/$PUBLIC_RPC_HOST/" -e "s/__API_PORT__/$API_PORT/" infra/caddy/site.caddy.tmpl > "$R"
+sed -e "s/__API_HOST__/$PUBLIC_HOST/" -e "s/__API_PORT__/$API_PORT/" infra/caddy/site.caddy.tmpl > "$R"
 if [ -n "${LEGACY_HOST:-}" ]; then sed -e "s/__LEGACY_HOST__/$LEGACY_HOST/" -e "s/__API_PORT__/$API_PORT/" infra/caddy/legacy.caddy.tmpl >> "$R"; fi
 if cmp -s "$R" "$SITE"; then
   echo "caddy: our site file unchanged, no reload"

@@ -32,7 +32,7 @@ badSince=0; alerted=0
 notify() { # $1 title, $2 priority, $3 tags, $4 body
   curl -s -m 15 -H "Title: $1" -H "Priority: $2" -H "Tags: $3" -d "$4" "https://ntfy.sh/$ALERT_NTFY_TOPIC" >/dev/null && echo "$(date -u +%FT%TZ) alert: sent '$1'"
 }
-host="${PUBLIC_SITE_HOST:-$PUBLIC_HOST}"
+host="$PUBLIC_HOST"
 if [ "$healthy" = 1 ]; then
   if [ "$alerted" = 1 ]; then
     notify "Trest recovered" default white_check_mark "Health is green again after $(( (now - badSince) / 60 )) min. https://$host/health"

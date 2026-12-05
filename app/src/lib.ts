@@ -7,10 +7,11 @@ import { RpcChain } from "@vault/rpc-chain.ts";
 import * as V from "@vault/client.ts";
 
 export { V };
-export const ORIGIN = location.origin;
-// On the Trest site host (trest.<domain>) the fork RPC lives on rpc.trest.<domain>; elsewhere (the old temporary
-// host, local dev) it is served at the root of the same host.
-export const RPC_URL = /^trest\./.test(location.hostname) ? `https://rpc.${location.hostname}` : ORIGIN;
+// The gateway (fork RPC + WebSocket at /, plus /health and /api/*) lives on the VPS. Set at build time with
+// VITE_API_URL (e.g. https://trest-api.ajkadri.dev for the Vercel build); without it, the page's own origin is used
+// (the old temporary host served both from one place).
+export const API_URL = (import.meta.env.VITE_API_URL || location.origin).replace(/\/$/, "");
+export const RPC_URL = API_URL;
 export const chain = new RpcChain(RPC_URL);
 chain.quiet = true;
 export const EXPLORER = (sig: string) => `https://explorer.solana.com/tx/${sig}?cluster=custom&customUrl=${encodeURIComponent(RPC_URL)}`;
@@ -64,7 +65,7 @@ export function explain(r: { ok: boolean; err?: string; logs: string[] }): AppEr
 
 // ------------------------------------------------------------------ gateway API
 export async function api(path: string, body?: unknown) {
-  const r = await fetch(`${ORIGIN}${path}`, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const r = await fetch(`${API_URL}${path}`, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (r.status === 429) throw new AppError("rate", j.error ?? "Too many requests. Wait a moment and try again.");
   if (!r.ok && path !== "/health") throw new AppError(r.status >= 500 ? "paused" : "other", j.error ?? `HTTP ${r.status}`);

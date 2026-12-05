@@ -1,5 +1,10 @@
 # Fork infrastructure
 
+**Where things run:** the landing page (`/`) and app (`/app/`) are static builds on Vercel at
+**https://trest.vercel.app** (`tools/vercel/deploy.sh`). The fork, gateway, sidecar, market maker and timers run on
+the VPS behind Caddy at **https://trest-api.ajkadri.dev** (public RPC + WebSocket at `/`, `/health`, `/api/*`).
+The gateway accepts browser requests only from `ALLOWED_ORIGINS` (https://trest.vercel.app) and localhost.
+
 A Surfpool mainnet fork (real Phoenix and Jito programs, test funds) on one server, behind an HTTPS gateway.
 
 ```
@@ -20,12 +25,15 @@ infra/sidecar.mjs: copies Phoenix's oracle state mainnet -> fork every 3 s
 | `sh-reset.timer` → `sh-reset.service` | `reset.sh` daily at 00:00 UTC. |
 | `sh-boot.service` | Runs `boot.sh` after a server restart. |
 | `sh-mm.service` | **Fork-only demo liquidity** (`fork-tools/mm.ts`). On mainnet, Phoenix's own market makers provide liquidity. Quotes SOL-PERP around the live oracle mark (best level ±1 tick ≈ 2 bps, 50 SOL per side in 3 levels), cancel-and-replace every 3 s in one transaction, pulls all quotes if the oracle is >30 s old. Started by `boot.sh`. |
+| `sh-alert.timer` → `sh-alert.service` | Every minute: if `/health` (overall or `tradingOk`) stays red for 5+ minutes, one alert to the ntfy topic in `config.env`; one more on recovery. |
+| `sh-proof.service` | After every boot: one real end-to-end flow through the gateway; its signatures feed the landing page proof section (`/api/proof`). |
 | `sh-watchdog.timer` → `sh-watchdog.service` | Every minute: if the fork died or stopped answering (and no boot/reset is running), run the reset job. |
 
 ## Operations
 
 ```bash
 infra/deploy.sh myvps                                  # from a dev machine: sync, npm install, units, Caddy
+tools/vercel/deploy.sh deploy                          # build + deploy the site and app to Vercel (token: .vercel-token)
 ssh myvps /opt/solana-hack/infra/boot.sh               # fresh fork + setup + sidecar (wipes fork state)
 ssh myvps systemctl start sh-reset.service             # run the daily reset now
 curl -s https://$PUBLIC_HOST/health | jq .
@@ -39,8 +47,8 @@ The gateway also serves `POST /api/onboard {pubkey}`: **fork-only** Phoenix onbo
 signed by our onboarder key (on mainnet this is Phoenix's own onboarding). The sidecar rebases mainnet slot numbers
 in the copied oracle into the fork's slot frame (Surfpool's slots drift from mainnet).
 
-Caddy serves the web app at `/app/` (static files from `app/dist`, built by `deploy.sh`); everything else goes to the
-gateway. `/health` also runs a **trade check**: every 60 s it simulates (never sends) a 0.01 SOL market order from the
+Caddy serves only the gateway host (our own imported file `/etc/caddy/solana-hack.caddy`: backup, `caddy validate`,
+`caddy reload`; never restart). The static site and app are on Vercel. `/health` also runs a **trade check**: every 60 s it simulates (never sends) a 0.01 SOL market order from the
 fork's health trader; `checks.tradingOk` turns false after two failures in a row (`trading.lastError` says why).
 
 ## Files on the server

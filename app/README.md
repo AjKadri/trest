@@ -1,7 +1,8 @@
 # App (M2: plain flow on the fork)
 
-Vite + React, built to static files and served by Caddy at `/app/` on the fork host. It talks only to the same
-host: the public RPC/WebSocket proxy at `/`, plus `/health`, `/api/provision` and `/api/onboard` (fork-only).
+Vite + React, built to static files and served at `/app/` on Vercel (https://trest.vercel.app/app/). It talks to the
+gateway on the VPS, set at build time with `VITE_API_URL` (https://trest-api.ajkadri.dev): the public
+RPC/WebSocket proxy at `/`, plus `/health`, `/api/provision`, `/api/onboard` (fork-only) and `/api/projection`.
 
 - **Test wallet:** made in the browser on first visit (stored in `localStorage`, with an in-memory fallback), funded
   by `/api/provision`. "Export key" shows the base58 secret; "Start over" makes a new one. Test funds only.
@@ -18,7 +19,7 @@ host: the public RPC/WebSocket proxy at `/`, plus `/health`, `/api/provision` an
 ```bash
 npm install
 npm run dev     # local dev; set the page origin to the fork host or proxy it
-npm run build   # dist/, deployed by infra/deploy.sh
+VITE_API_URL=https://trest-api.ajkadri.dev npm run build   # dist/; tools/vercel/deploy.sh builds and deploys
 ```
 
 The vault client is shared from `../programs/vault/ts` (`client.ts`, `rpc-chain.ts`).

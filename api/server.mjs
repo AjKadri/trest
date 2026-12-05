@@ -39,6 +39,13 @@ const WS_METHODS = new Set([
   "signatureUnsubscribe", "slotSubscribe", "slotUnsubscribe", "rootSubscribe", "rootUnsubscribe",
 ]);
 
+// ---------- allowed browser origins ----------
+// ALLOWED_ORIGINS (config.env): comma-separated, e.g. https://trest.vercel.app. Localhost is always allowed for
+// development. Requests without an Origin header (curl, scripts, server-side SDKs) are not browser requests.
+const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "").split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean));
+const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+const originAllowed = (o) => ALLOWED_ORIGINS.has(o) || LOCAL_ORIGIN.test(o);
+
 // ---------- rate limiting (in memory, per client IP) ----------
 function bucket(ratePerSec, burst) {
   const m = new Map();
@@ -358,9 +365,16 @@ async function health() {
 const server = http.createServer(async (req, res) => {
   const ip = clientIp(req);
   const url = new URL(req.url, "http://x");
-  res.setHeader("access-control-allow-origin", "*");
-  res.setHeader("access-control-allow-headers", "content-type, solana-client");
-  res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
+  // CORS: browser requests (they carry Origin) only from the allowed origins; others are refused outright.
+  const origin = req.headers.origin;
+  if (origin && !originAllowed(origin)) return json(res, 403, { error: "origin not allowed" });
+  if (origin) {
+    res.setHeader("access-control-allow-origin", origin);
+    res.setHeader("vary", "Origin");
+    res.setHeader("access-control-allow-headers", "content-type, solana-client");
+    res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
+    res.setHeader("access-control-max-age", "600");
+  }
   if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
   try {
     if (url.pathname === "/health" && req.method === "GET") {
@@ -398,6 +412,7 @@ const server = http.createServer(async (req, res) => {
 const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 server.on("upgrade", (req, socket, head) => {
   const ip = clientIp(req);
+  if (req.headers.origin && !originAllowed(req.headers.origin)) { socket.end("HTTP/1.1 403 Forbidden\r\n\r\n"); return; }
   if ((wsConns.get(ip) ?? 0) >= MAX_WS_PER_IP) { socket.end("HTTP/1.1 429 Too Many Requests\r\n\r\n"); return; }
   wss.handleUpgrade(req, socket, head, (client) => {
     wsConns.set(ip, (wsConns.get(ip) ?? 0) + 1);

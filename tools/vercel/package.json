@@ -1,0 +1,1 @@
+{ "name": "trest-vercel-deploy", "private": true, "description": "Vercel CLI for tools/vercel/deploy.sh", "devDependencies": { "vercel": "^48.0.0" } }

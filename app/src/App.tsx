@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import {
   AppError, PAUSED, V, api, chain, clearWallet, explain, exportKey, fmtDate, fmtSol, fmtUsd, loadWallet, newWallet,
-  readState, saveWallet, settleReady, solValue, stakeSolIxs, term, advanceCap, target, RPC_URL, type State, type Wallet,
+  readState, saveWallet, settleReady, solValue, stakeSolIxs, term, advanceCap, target, RPC_URL, API_URL, type State, type Wallet,
 } from "./lib.ts";
 import { HoldButton } from "./Hold.tsx";
 import { CopyBtn, Intro, Projection, StakeFlow, TxView } from "./parts.tsx";
@@ -229,7 +229,7 @@ function Shell({ wallet, st, onStartOver, children }: { wallet: Wallet | null; s
       )}
       {showKey && wallet && <div className="note" style={{ marginTop: 8 }}>Test wallet secret key (base58, test funds only): <code style={{ wordBreak: "break-all" }}>{exportKey(wallet)}</code> <CopyBtn text={exportKey(wallet)} /></div>}
       <main>{children}</main>
-      <footer>Test wallet on a mainnet fork. Test funds only. Real Phoenix and Jito programs; prices from mainnet. <a href="/health" target="_blank" rel="noreferrer">Network status</a></footer>
+      <footer>Test wallet on a mainnet fork. Test funds only. Real Phoenix and Jito programs; prices from mainnet. <a href={`${API_URL}/health`} target="_blank" rel="noreferrer">Network status</a></footer>
     </div>
   );
 }

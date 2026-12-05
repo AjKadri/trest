@@ -27,3 +27,8 @@ review/
 infra/caddy/rendered/
 infra/caddy/backup/
 infra/caddy/validate.log
+
+# Vercel: token file and build output (never committed)
+.vercel-token
+.vercel-out/
+.vercel/

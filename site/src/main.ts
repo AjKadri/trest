@@ -3,6 +3,9 @@ import "./site.css";
 import { loadFonts } from "@app/fonts.ts";
 
 loadFonts();
+// The gateway (live data, /health) is on the VPS; set at build time (VITE_API_URL), else same origin.
+const API = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+document.querySelectorAll<HTMLAnchorElement>("[data-api-href]").forEach((a) => (a.href = `${API}${a.dataset.apiHref}`));
 const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // Scroll reveal (instant under reduced motion; the CSS shows everything in that case).
@@ -53,7 +56,7 @@ document.querySelectorAll<HTMLAnchorElement>("[data-soon]").forEach((a) => {
 });
 
 // Live data: SOL staked on mainnet (hourly, read from the chain) and today's real fork transactions.
-fetch("/api/proof").then((r) => r.json()).then((d) => {
+fetch(`${API}/api/proof`).then((r) => r.json()).then((d) => {
   const staked = document.getElementById("staked")!;
   if (d.stake?.stakedSol) {
     staked.dataset.count = String(d.stake.stakedSol);
