@@ -369,8 +369,9 @@ function DepositAdvance({ st, busy, paused, onConfirm }: { st: State; busy: stri
 // ------------------------------------------------------------------ trade
 function TradeScreen({ st, busy, paused, onTrade }: { st: State; busy: string | null; paused: boolean; onTrade: (side: "buy" | "sell", size: string, close?: boolean) => void }) {
   const [side, setSide] = useState<"buy" | "sell">("buy");
-  // Default trade size 1 SOL (about $60 notional, well inside the margin of a $150+ trading balance): a $0.10 move in SOL shows as $0.10 of P&L.
-  const [size, setSize] = useState("1");
+  // Default trade size: 2 SOL (about $120), capped so the notional never exceeds the trading balance (no leverage by default).
+  // A $0.10 move in SOL then shows as $0.20 of P&L.
+  const [size, setSize] = useState(() => { const m = Number(st.price) / 1e6, c = Number(st.collateral) / 1e6; const cap = m > 0 && c > 0 ? Math.floor((c / m) * 10) / 10 : 2; return String(Math.min(2, cap)); });
   const mark = Number(st.price) / 1e6;
   const base = Number(st.baseLots) / 100, vq = Number(st.virtualQuote) / 1e6;
   const entry = base !== 0 ? -vq / base : null;
@@ -416,6 +417,7 @@ function TradeScreen({ st, busy, paused, onTrade }: { st: State; busy: string | 
               <label className="field compact"><span className="sr-only">Size</span><input inputMode="decimal" value={size} onChange={(e) => setSize(e.target.value)} /><span className="unit">SOL</span></label>
             </div>
             <p className="small">Notional ≈ <span className="num">${(sz * mark || 0).toFixed(2)}</span> · market order · up to <span className="num">{maxSize}</span> SOL</p>
+            <p className="small">{COPY.TRADE_FEE_HINT.replace("{fee}", fmtUsd(Math.round(sz * mark * 0.00035 * 1e6)))}</p>
             {sizeProblem && <p className="problem">{sizeProblem}</p>}
             <ConfirmSummary usd={coll} loss={coll} stakeSol={v.depositValue} end={term(v.depositValue, v.target, st.config!.apyBps, growthOf(st)).end} />
             <HoldButton label={`Hold to ${side === "buy" ? "go long" : "go short"} ${size} SOL`} busy={!!busy} disabled={paused || !active || !!sizeProblem} onConfirm={() => onTrade(side, sz.toFixed(2))} />
