@@ -1,33 +1,62 @@
 // Single source of truth for every limit and label a user or judge needs. The app imports this file; the landing
-// page gets the same strings at build time (site/vite.config.ts replaces {{KEY}} in index.html). Do not retype
-// these anywhere else. Wording is plain: what it is and what it means for the user.
+// page and the docs page get the same strings at build time (site/vite.config.ts replaces {{KEY}} in the HTML).
+// Do not retype these anywhere else. Wording is plain: what it is and what it means for the user.
 export const COPY = {
-  // Short badge shown in the landing hero and footer, and the app header (the app header uses BADGE_APP).
   BADGE_LONG: "Live on a Solana mainnet fork · test funds · resets daily 00:00 UTC",
   BADGE_SHORT: "Mainnet fork · test funds · resets daily 00:00 UTC",
   BADGE_APP: "Mainnet fork · test funds",
-
   D1: "Runs on a fork of Solana mainnet, using the real programs. Nothing here touches mainnet.",
   D2: "All funds are test funds with no real value. You never need real SOL.",
   D3: "The fork resets every day at 00:00 UTC. Balances, positions and history start fresh, and you can start again at any time.",
   D4: "Prices follow the live mainnet oracle. On the fork, trades fill against a demo market maker, so fills can differ from the live market.",
-  // D5 (wallet path) is intentionally absent: the connect-wallet path is not built (see HANDOFF, wallet spike).
   D6: "Maya is a sample user.",
   D7: "Projection from real mainnet rates",
   D8: "Illustration, not a real trade",
-  D9: "Leaving early repays what your rewards haven't covered yet, from your deposit.",
+  D9: "Leaving early repays what your rewards haven't covered yet, from your deposit. You see the exact amount before you confirm.",
   D10: "Hackathon build, not live on mainnet.",
+  D11: "JitoSOL's value can fall in a rare pool or validator incident. Trest can't cover that.",
+  D12: "On the fork, JitoSOL's rate follows mainnet's once per epoch. The fork resets daily, so an advance won't finish repaying during a demo.",
 
-  // Maya, the sample user. One set of numbers everywhere (landing hero, How it works 02).
-  // Months = advance x (1 + fee) / (monthly rewards in USD) = 150 x 1.03 / (100 SOL x 4.8% / 12 x $61) = 6.3.
-  // Cap = 80% of 12 months of rewards = 0.8 x 100 SOL x 4.8% x $61 = $234.
-  MAYA: { sol: "100", advance: 150, apy: "4.8%", fee: "3%", solUsd: 61, months: "6.3", cap: "$234" },
+  PRINCIPAL: "When rewards have repaid the advance, your JitoSOL comes back, worth at least what you deposited (measured in SOL at the start).",
+  REWARD_TICK: "≈ +{perEpoch} SOL every epoch (about 2 days)",
+  ESTIMATE_NOTE: "Estimate assumes staking rewards keep falling as voted. Shown to the month.",
+  PROBLEM: "Staked SOL earns, but it can't be used as trading collateral. Using it means unstaking (up to about 2 days to cool down) or selling it, and then it stops earning.",
+  NATIVE_FAQ_Q: "Which stakers can use Trest?",
+  NATIVE_FAQ_A: "SOL and JitoSOL holders today. Native stake accounts are next.",
+  EXIT_RECEIVE: "You receive JitoSOL, not SOL. To turn it into SOL, sell it on an exchange (instant, market price) or unstake with Jito (0.1% fee, up to about 2 days).",
 
-  // The confirm summary shown above every hold-to-confirm button (label left, value right).
-  CONFIRM: { balance: "Trading balance", maxLoss: "Max loss", maxLossOf: "of future rewards", stake: "Your stake", stakeBack: "back in full around", early: "Leaving early", earlyValue: "Repays what rewards haven't covered yet, from your deposit" },
-
-  // Proof rows come from an automated run with its own numbers (20 JitoSOL = 26.30 SOL, $40 advance), not Maya's.
+  MAYA: { sol: "100", advance: 150, apy: "4.8%", fee: "3%", solUsd: 61, months: "about 7", cap: "$175" },
+  CONFIRM: {
+    balance: "Trading balance",
+    maxLoss: "Max loss", maxLossOf: "of future rewards",
+    fee: "Fee", feeOf: "3%, repaid from rewards",
+    stake: "Your stake", stakeBack: "JitoSOL worth at least {sol} SOL, back around {month}",
+    early: "Leaving early", earlyValue: "Repays what rewards haven't covered yet, from your deposit",
+  },
   PROOF_NOTE: "These rows come from an automated test run (20 JitoSOL, 26.30 SOL, a $40 advance), not from Maya's numbers.",
+
+  // ---- Docs page (/docs). New sentences, pending approval. ----
+  DOCS: {
+    title: "How Trest works",
+    intro: "Trest lets you trade with the rewards your stake will earn, while the stake itself rests in a vault. This page says exactly what happens, what it costs and what can go wrong.",
+    how1: "You deposit SOL or JitoSOL. SOL is turned into JitoSOL for you in the same flow. Your JitoSOL goes into a vault that only you can exit.",
+    how2: "You choose an advance in dollars. The pool pays it into a trading account on Phoenix. You can trade it. You can't withdraw it.",
+    how3: "You trade SOL long or short. Profit above the advance is yours to withdraw. A loss never goes past the advance.",
+    how4: "Your stake keeps earning. Rewards repay the advance plus the fee, then your JitoSOL comes back.",
+    numbersCap: "The most you can take is 60% of the rewards your deposit is expected to earn in 12 months.",
+    numbersFee: "The fee is 3% of the advance. It is repaid from rewards, together with the advance.",
+    numbersModel: "The end date is an estimate. It assumes staking rewards keep falling as Solana's validators voted, and it is shown to the month.",
+    numbersMaya: "Example: Maya deposits 100 SOL and takes a $150 advance. At SOL near $61 and a 4.8% reward rate, that is about 7 months of her rewards, well inside her cap of $175.",
+    getbackJito: "You get JitoSOL, not SOL. It keeps earning for as long as you hold it.",
+    feesTrest: "Trest charges 3% of the advance. Nothing else.",
+    feesPool: "The staking pool's 4% rewards fee and the validators' commission are already inside JitoSOL's rate. You don't pay them separately.",
+    feesConvert: "Turning JitoSOL into SOL costs 0.1% if you unstake with Jito, or the exchange spread if you sell it. Trest takes no part of that.",
+    risksLoss: "The most you can lose by trading is your advance.",
+    risksEarly: "If you leave early, the part of the advance that rewards haven't repaid yet is taken from your deposit. You see the exact amount before you confirm.",
+    whichStakers: "Which stakers can use Trest?",
+    mainnet1: "A mainnet launch needs a funded advance pool.",
+    mainnet2: "It also needs Phoenix's standard onboarding for accounts owned by a program. On this demo, a stand-in step does that.",
+  },
 } as const;
 
-export const LIMITS_FULL = [COPY.D1, COPY.D2, COPY.D3, COPY.D4, COPY.D10] as const;
+export const LIMITS_FULL = [COPY.D1, COPY.D2, COPY.D3, COPY.D4, COPY.D11, COPY.D10] as const;

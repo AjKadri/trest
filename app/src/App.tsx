@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import {
-  AppError, PAUSED, V, api, chain, clearWallet, explain, exportKey, fmtDate, fmtSol, fmtUsd, loadWallet, newWallet,
+  AppError, PAUSED, V, api, chain, clearWallet, explain, exportKey, fmtMonth, fmtSol, fmtUsd, loadWallet, newWallet,
   readState, saveWallet, settleReady, solValue, stakeSolIxs, term, advanceCap, target, RPC_URL, API_URL, NETWORK_DOWN, type State, type Wallet,
 } from "./lib.ts";
 import { HoldButton } from "./Hold.tsx";
@@ -235,12 +235,16 @@ const growthOf = (st: State) => { const x = solValue(st.vault!.jitosol, st.rate!
 function ConfirmSummary({ usd, loss, stakeSol, end }: { usd: bigint; loss: bigint; stakeSol: bigint; end: Date | null }) {
   const C = COPY.CONFIRM;
   return (
-    <dl className="confirm" aria-label="Summary before you confirm">
-      <div><dt>{C.balance}</dt><dd className="num">{fmtUsd(usd)}</dd></div>
-      <div><dt>{C.maxLoss}</dt><dd className="num">{fmtUsd(loss)} {C.maxLossOf}</dd></div>
-      <div><dt>{C.stake}</dt><dd className="num">{fmtSol(stakeSol, 2)} SOL, {C.stakeBack} {end ? fmtDate(end) : "the end of the term"}</dd></div>
-      <div><dt>{C.early}</dt><dd>{C.earlyValue}</dd></div>
-    </dl>
+    <div>
+      <dl className="confirm" aria-label="Summary before you confirm">
+        <div><dt>{C.balance}</dt><dd className="num">{fmtUsd(usd)}</dd></div>
+        <div><dt>{C.maxLoss}</dt><dd className="num">{fmtUsd(loss)} {C.maxLossOf}</dd></div>
+        <div><dt>{C.fee}</dt><dd className="num">{C.feeOf}</dd></div>
+        <div><dt>{C.stake}</dt><dd className="num">{C.stakeBack.replace("{sol}", fmtSol(stakeSol, 2)).replace("{month}", end ? fmtMonth(end) : "the end of the term")}</dd></div>
+        <div><dt>{C.early}</dt><dd>{C.earlyValue}</dd></div>
+      </dl>
+      <p className="small" style={{ marginTop: 6 }}><a href="/docs/#fees">Fees and risks</a></p>
+    </div>
   );
 }
 const fmtLeft = (ms: number) => { const m = Math.max(0, Math.floor(ms / 60_000)); return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m` : `${m}m`; };
@@ -251,6 +255,7 @@ function LimitsModal({ onClose }: { onClose: () => void }) {
       <div className="modal stack" role="dialog" aria-modal="true" aria-labelledby="limh" onClick={(e) => e.stopPropagation()}>
         <div className="row"><h2 id="limh">What this is</h2><span className="spacer" /><button className="btn btn-tertiary" onClick={onClose} autoFocus>Close</button></div>
         <ul className="limitlist">{LIMITS_FULL.map((t) => <li key={t}>{t}</li>)}</ul>
+        <p><a href="/docs/">Read the docs</a></p>
       </div>
     </div>
   );
@@ -346,8 +351,8 @@ function DepositAdvance({ st, busy, paused, onConfirm }: { st: State; busy: stri
         <h2>How much do you want to trade with?</h2>
         <div className="big reward" aria-live="polite">{fmtUsd(advance)}</div>
         <input type="range" min={0} max={Number(cap) / 1e6} step={0.5} value={Number(advance) / 1e6} onChange={(e) => setAdv(Number(e.target.value))} disabled={cap <= 0n} aria-label="Advance amount in dollars" aria-valuetext={fmtUsd(advance)} />
-        <div className="row small"><span className="num">$0</span><span className="spacer" /><span>max <span className="num">{fmtUsd(cap)}</span> (80% of 12 months of rewards)</span></div>
-        {t && <p>≈ <span className="num">{t.months.toFixed(1)}</span> months of your rewards (incl. <span className="num">{cfg.feeBps / 100}%</span> fee) · estimated end <span className="num">{fmtDate(t.end)}</span> <span className="small">at <span className="num">{cfg.apyBps / 100}%</span> expected APY</span></p>}
+        <div className="row small"><span className="num">$0</span><span className="spacer" /><span>max <span className="num">{fmtUsd(cap)}</span> ({cfg.capBps / 100}% of 12 months of rewards)</span></div>
+        {t && <p>About <span className="num">{Math.round(t.months)}</span> months of your rewards (incl. <span className="num">{cfg.feeBps / 100}%</span> fee), around <span className="num">{fmtMonth(t.end)}</span>. <span className="small">{COPY.ESTIMATE_NOTE}</span></p>}
         <StakeFlow stakeSol={depositValue} tradeUsd={advance} caption="Your stake stays still and keeps earning. Its future rewards become your trading balance." />
       </section>
       <section className="section stack">
@@ -364,7 +369,8 @@ function DepositAdvance({ st, busy, paused, onConfirm }: { st: State; busy: stri
 // ------------------------------------------------------------------ trade
 function TradeScreen({ st, busy, paused, onTrade }: { st: State; busy: string | null; paused: boolean; onTrade: (side: "buy" | "sell", size: string, close?: boolean) => void }) {
   const [side, setSide] = useState<"buy" | "sell">("buy");
-  const [size, setSize] = useState("0.1");
+  // Default trade size 1 SOL (about $60 notional, well inside the margin of a $150+ trading balance): a $0.10 move in SOL shows as $0.10 of P&L.
+  const [size, setSize] = useState("1");
   const mark = Number(st.price) / 1e6;
   const base = Number(st.baseLots) / 100, vq = Number(st.virtualQuote) / 1e6;
   const entry = base !== 0 ? -vq / base : null;
@@ -431,7 +437,7 @@ function StatusScreen({ st, busy, paused, payer, onWithdraw, onSettle, onExit }:
   const flat = st.baseLots === 0n;
   const profit = st.collateral - v.advanceUsdc;
   const profitWhy = !flat ? "Close your position to withdraw profit." : profit <= 0n ? "No profit to withdraw yet." : null;
-  const settleWhy = !ready ? `Not yet: rewards have repaid ${fmtSol(growth, 4)} of ${fmtSol(v.target, 4)} SOL (est. ${fmtDate(t.end)}).` : !flat ? "Close your position to settle." : null;
+  const settleWhy = !ready ? `Not yet: rewards have repaid ${fmtSol(growth, 4)} of ${fmtSol(v.target, 4)} SOL (around ${fmtMonth(t.end)}).` : !flat ? "Close your position to settle." : null;
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState<Split | null>(null);
   const [qErr, setQErr] = useState<string | null>(null);
@@ -446,7 +452,7 @@ function StatusScreen({ st, busy, paused, payer, onWithdraw, onSettle, onExit }:
         <p className="eyebrow">Repayment</p>
         <h2>Your rewards are repaying the advance</h2>
         <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label="Repaid by rewards"><div style={{ width: `${Math.max(pct, 0.5)}%` }} /></div>
-        <p className="small"><span className="num">{fmtSol(growth, 6)}</span> of <span className="num">{fmtSol(v.target, 6)}</span> SOL repaid (<span className="num">{pct.toFixed(2)}%</span>) · estimated end <span className="num">{fmtDate(t.end)}</span></p>
+        <p className="small"><span className="num">{fmtSol(growth, 6)}</span> of <span className="num">{fmtSol(v.target, 6)}</span> SOL repaid (<span className="num">{pct.toFixed(2)}%</span>) · around <span className="num">{fmtMonth(t.end)}</span>. Rewards arrive once per epoch (about 2 days).</p>
         <div className="grid2">
           <div className="card stat"><div className="label">Deposit</div><div className="value">{fmtSol(v.jitosol, 4)} JitoSOL</div><div className="small num">{fmtSol(v.depositValue, 4)} SOL at deposit</div></div>
           <div className="card stat"><div className="label">Advance</div><div className="value reward">{fmtUsd(v.advanceUsdc)}</div><div className="small">repaid by <span className="num">{fmtSol(v.target, 4)}</span> SOL of rewards</div></div>
@@ -477,6 +483,7 @@ function StatusScreen({ st, busy, paused, payer, onWithdraw, onSettle, onExit }:
                   <dt>From deposit</dt><dd>{fmtSol(q.principalTakenLamports, 6)} SOL of principal</dd>
                   <dt>Back to you</dt><dd><strong>{fmtSol(q.jitosolToUser, 6)} JitoSOL</strong>{q.usdcToUser > 0n ? ` + ${fmtUsd(q.usdcToUser)}` : ""}</dd>
                 </dl>
+                <p className="small">{COPY.EXIT_RECEIVE}</p>
                 <p className="worst">You'll receive at least <span className="num">{fmtSol(minBack, 6)}</span> JitoSOL. If the price moves against you before it lands, the exit is refused and nothing changes.</p>
                 {!flat && <p className="problem">Close your position first.</p>}
                 <HoldButton danger label="Hold to exit early" busy={!!busy} disabled={!flat || paused} onConfirm={() => { setOpen(false); onExit(q); }}

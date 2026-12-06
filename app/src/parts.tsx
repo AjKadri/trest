@@ -1,6 +1,6 @@
 import { COPY } from "./copy.ts";
 import { useEffect, useRef, useState } from "react";
-import { api, chain, fmtDate, fmtSol, fmtUsd, RPC_URL, V } from "./lib.ts";
+import { api, chain, fmtMonth, fmtSol, fmtUsd, RPC_URL, termModel, V } from "./lib.ts";
 
 // ------------------------------------------------------------------ stake flow (signature animation)
 /** The stake is a solid block that stays still; reward drops flow from it into the trade balance. */
@@ -71,12 +71,12 @@ export function Projection({ depositValue, target, grown }: { depositValue: bigi
   const [err, setErr] = useState(false);
   useEffect(() => { api("/api/projection").then(setD).catch(() => setErr(true)); }, []);
   const remaining = target > grown ? target - grown : 0n;
-  const when = (apy: number) => { const perDay = (Number(depositValue) * apy) / 100 / 365; const days = perDay > 0 ? Number(remaining) / perDay : Infinity; return { days, date: new Date(Date.now() + days * 86_400_000) }; };
+  const when = (apy: number) => termModel(depositValue, remaining, apy / 100); // each case starts at that rate and keeps falling
   return (
     <div className="stack">
       <p className="eyebrow">{COPY.D7}</p>
       <h2>When would this advance be repaid?</h2>
-      <p className="lede">Using JitoSOL's actual staking yield over the last 12 months. A projection, not a promise: nothing on chain changes.</p>
+      <p className="lede">Using JitoSOL's actual staking yield over the last 12 months as starting points. {COPY.ESTIMATE_NOTE} A projection, not a promise: nothing on chain changes.</p>
       {err ? <div className="note">The rate history is unavailable right now. Try again later.</div> : !d ? <div className="sk" style={{ height: 160 }} /> : (
         <>
           <ApyChart series={d.series} />
@@ -85,9 +85,9 @@ export function Projection({ depositValue, target, grown }: { depositValue: bigi
               const w = when(apy as number);
               return (
                 <div className="card stat" key={k as string}>
-                  <div className="label">{k} · <span className="num">{(apy as number).toFixed(2)}%</span></div>
-                  <div className="value">{remaining === 0n ? "Repaid" : fmtDate(w.date)}</div>
-                  <div className="small num">{remaining === 0n ? "target met" : `≈ ${Math.ceil(w.days)} days`}</div>
+                  <div className="label">{k} · starts at <span className="num">{(apy as number).toFixed(2)}%</span></div>
+                  <div className="value">{remaining === 0n ? "Repaid" : fmtMonth(w.end)}</div>
+                  <div className="small num">{remaining === 0n ? "target met" : `about ${Math.round(w.months)} months`}</div>
                 </div>
               );
             })}
@@ -128,7 +128,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
       <ol className="steps" style={{ listStyle: "none", padding: 0, marginTop: 8 }}>
         <li className="step"><span className="n">01</span><div><h2 className="h3">Deposit</h2><p className="small">Lock JitoSOL (or SOL, staked into JitoSOL for you). It keeps earning.</p></div></li>
         <li className="step"><span className="n">02</span><div><h2 className="h3">Take your advance</h2><p className="small">Get dollars now against the rewards it will earn. The advance can be traded, never withdrawn.</p></div></li>
-        <li className="step"><span className="n">03</span><div><h2 className="h3">Trade</h2><p className="small">Go long or short on SOL. Profits are yours to withdraw. Your stake rests and comes back in full when rewards have repaid the advance.</p></div></li>
+        <li className="step"><span className="n">03</span><div><h2 className="h3">Trade</h2><p className="small">Go long or short on SOL. Profits are yours to withdraw. {COPY.PRINCIPAL}</p></div></li>
       </ol>
     </section>
   );
