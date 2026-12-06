@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Trest · Trade with your staking rewards</title>
-    <meta name="description" content="Take an advance on your future staking rewards and trade SOL on Phoenix, while your stake rests and comes back in full." />
+    <meta name="description" content="Take an advance on your future staking rewards and trade SOL on Phoenix, while your stake rests. {{PRINCIPAL}}" />
     <meta name="theme-color" content="#eef5f7" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -34,6 +34,7 @@
           <a href="#promise">The promise</a>
           <a href="#proof">Proof</a>
           <a href="#faq">FAQ</a>
+          <a href="/docs/">Docs</a>
         </nav>
         <a class="btn btn-primary navcta" href="/app/">Open app <span aria-hidden="true">→</span></a>
       </div>
@@ -68,15 +69,15 @@
               <div class="hrow"><span class="k">Your stake</span><span class="live"><i aria-hidden="true"></i>resting · earning</span></div>
               <span class="v num">{{MAYA_SOL}} SOL</span>
               <span class="s">staked into JitoSOL, 4.8% expected APY</span>
-              <span class="tick num">+<span id="accrued">0.000000000</span> SOL earned since you opened this page</span>
+              <span class="tick num">{{REWARD_TICK_MAYA}}</span>
             </div>
             <div class="hcard htrade">
               <span class="k">Trading balance · rewards advance</span>
               <span class="v num" id="hbal" data-to="{{MAYA_ADVANCE}}">${{MAYA_ADVANCE}}.00</span>
-              <span class="s">≈ {{MAYA_MONTHS}} months of future rewards</span>
+              <span class="s">{{MAYA_MONTHS}} months of future rewards</span>
             </div>
           </div>
-          <figcaption><b>{{D6}}</b> She deposits {{MAYA_SOL}} SOL (staked into JitoSOL in the same flow) and takes a ${{MAYA_ADVANCE}} advance: about {{MAYA_MONTHS}} months of her rewards at the configured {{MAYA_APY}} expected APY, SOL near ${{MAYA_SOLUSD}}, {{MAYA_FEE}} fee included. The cap for her deposit is {{MAYA_CAP}}.</figcaption>
+          <figcaption><b>{{D6}}</b> She deposits {{MAYA_SOL}} SOL (staked into JitoSOL in the same flow) and takes a ${{MAYA_ADVANCE}} advance: {{MAYA_MONTHS}} months of her rewards, SOL near ${{MAYA_SOLUSD}}, {{MAYA_FEE}} fee included. Her cap is {{MAYA_CAP}}. {{ESTIMATE_NOTE}}</figcaption>
         </figure>
       </section>
 
@@ -90,7 +91,7 @@
           <div class="stack">
             <p class="stat-xl"><span class="num" id="staked" data-count="0">…</span> <span class="unit">SOL</span></p>
             <p class="small" id="staked-src">staked on Solana right now, read from mainnet.</p>
-            <p class="lede">To trade with it today you unstake and wait, or sell. Either way your stake stops earning, and you may not get your position back.</p>
+            <p class="lede">{{PROBLEM}}</p>
           </div>
         </div>
       </section>
@@ -102,7 +103,7 @@
         <div class="howgrid">
           <div class="howvisual" aria-hidden="true">
             <div class="hv hv1" data-hv="1">
-              <div class="v1-apy"><span class="k">Earning</span><span class="num v1-rate">4.8% APY</span><span class="num v1-tick">+<span id="v1tick">0.000000000</span> SOL</span></div>
+              <div class="v1-apy"><span class="k">Earning</span><span class="num v1-rate">4.8% APY</span><span class="num v1-tick">{{REWARD_TICK_MAYA}}</span></div>
               <span class="coin c1"></span><span class="coin c2"></span><span class="coin c3"></span>
               <div class="vault">
                 <svg class="lock" viewBox="0 0 48 56" focusable="false"><path class="shackle" d="M12 26V18a12 12 0 0 1 24 0v8" /><rect x="6" y="26" width="36" height="26" rx="6" /></svg>
@@ -130,8 +131,8 @@
           </div>
           <ol class="howsteps">
             <li class="howstep" data-step="1"><span class="n num">01</span><h3>Deposit SOL or JitoSOL</h3><p>Your stake goes into the vault and keeps earning staking rewards. SOL is staked into JitoSOL in the same flow.</p></li>
-            <li class="howstep" data-step="2"><span class="n num">02</span><h3>Take an advance on your future rewards</h3><p>Choose a dollar amount, capped at 80% of a year of expected rewards. You see how many months of rewards it uses and when it should be repaid. Example: {{D6}} On {{MAYA_SOL}} SOL, a ${{MAYA_ADVANCE}} advance uses about {{MAYA_MONTHS}} months of her rewards (her cap is {{MAYA_CAP}}).</p></li>
-            <li class="howstep" data-step="3"><span class="n num">03</span><h3>Trade on Phoenix. Your stake rests.</h3><p>Go long or short on SOL with the advance. Profits are yours to withdraw. Rewards repay the advance; then your stake comes back in full.</p></li>
+            <li class="howstep" data-step="2"><span class="n num">02</span><h3>Take an advance on your future rewards</h3><p>Choose a dollar amount, capped at 60% of a year of expected rewards. You see how many months of rewards it uses and when it should be repaid. Example: {{D6}} On {{MAYA_SOL}} SOL, a ${{MAYA_ADVANCE}} advance uses {{MAYA_MONTHS}} months of her rewards (her cap is {{MAYA_CAP}}).</p></li>
+            <li class="howstep" data-step="3"><span class="n num">03</span><h3>Trade on Phoenix. Your stake rests.</h3><p>Go long or short on SOL with the advance. Profits are yours to withdraw. {{PRINCIPAL}}</p></li>
           </ol>
         </div>
       </section>
@@ -140,8 +141,8 @@
       <section id="promise" class="promise reveal">
         <div class="wrap">
           <p class="eyebrow">The promise</p>
-          <p class="promise-big">Worst case, you give up the rewards you chose to advance. <em>Your stake comes back in full</em> when the term ends.</p>
-          <p class="lede promise-fine">Leaving early repays what your rewards haven't covered yet, from your deposit, at a price you see and lock before confirming.</p>
+          <p class="promise-big">Worst case, you give up the rewards you chose to advance. <em>Your JitoSOL comes back</em>, worth at least what you deposited.</p>
+          <p class="lede promise-fine">{{D9}}</p>
         </div>
       </section>
 
@@ -150,7 +151,7 @@
         <p class="eyebrow">What's guaranteed, and how</p>
         <h2>Rules enforced on chain, not promised in a terms page.</h2>
         <div class="bento">
-          <article class="tile t-wide reveal"><h3>Your stake is never touched if you stay to the end</h3><p>Settlement only happens once your share is still worth at least what you deposited. A test drives the trading balance to zero and still gets the full deposit value back.</p></article>
+          <article class="tile t-wide reveal"><h3>Rewards repay the advance, not your stake, if you stay to the end</h3><p>Settlement only happens once your share is still worth at least what you deposited. A test drives the trading balance to zero and still gets the full deposit value back.</p></article>
           <article class="tile reveal"><h3>The advance can be traded, never withdrawn</h3><p>Your wallet is only a trading delegate on a vault-owned Phoenix account. Phoenix itself rejects a delegate's withdrawal.</p></article>
           <article class="tile reveal"><h3>Profits are yours</h3><p>When your position is closed, anything above the advance can be withdrawn to your wallet.</p></article>
           <article class="tile reveal"><h3>Binding exit quote</h3><p>Leaving early shows the exact amount back. You lock a minimum; if the price moves against you, the exit is refused and nothing changes.</p></article>
@@ -201,11 +202,12 @@ console.log(q.jitosolToUser, q.usdcToPool, q.price);</code></pre>
       <section id="faq" class="faqband"><div class="wrap faq">
         <p class="eyebrow">FAQ &amp; limitations</p>
         <h2>Straight answers.</h2>
-        <div id="limits" class="limits"><h3>Limits, one line each</h3><ul><li>{{D1}}</li><li>{{D2}}</li><li>{{D3}}</li><li>{{D4}}</li><li>{{D10}}</li></ul></div>
+        <div id="limits" class="limits"><h3>Limits, one line each</h3><ul><li>{{D1}}</li><li>{{D2}}</li><li>{{D3}}</li><li>{{D4}}</li><li>{{D11}}</li><li>{{D10}}</li></ul></div>
         <details><summary>Is this live on mainnet?</summary><p>Not yet. Trest runs on a fork of Solana mainnet with test funds. The real Phoenix and Jito programs run on it, with prices copied from mainnet. The fork resets daily at 00:00 UTC, so test wallets and advances start fresh each day.</p></details>
         <details><summary>Why a fork?</summary><p>It runs the same programs and market data as mainnet, so every rule is exercised for real, without anyone risking real money while Trest is being built.</p></details>
-        <details><summary>Is time sped up anywhere?</summary><p>Only in tests, to check settlement after months of rewards. The live fork runs in real time, so repayment there moves at the real staking rate.</p></details>
-        <details><summary>When is my advance repaid?</summary><p>When your stake's rewards have covered the advance plus a 3% fee, at real staking rates. If rates drop, the end date moves later; your deposit is never reduced to make up for it unless you choose to leave early.</p></details>
+        <details><summary>Is time sped up anywhere?</summary><p>Only in tests, to check settlement after months of rewards. {{D12}}</p></details>
+        <details><summary>When is my advance repaid?</summary><p>When your stake's rewards have covered the advance plus a {{MAYA_FEE}} fee. Rewards arrive once per epoch, about every 2 days. If rates drop, the end date moves later; your deposit is never reduced to make up for it unless you choose to leave early. {{ESTIMATE_NOTE}}</p></details>
+        <details><summary>{{NATIVE_FAQ_Q}}</summary><p>{{NATIVE_FAQ_A}}</p></details>
       </div></section>
 
       <!-- 9. Final call to action -->
@@ -223,6 +225,7 @@ console.log(q.jitosolToUser, q.usdcToPool, q.price);</code></pre>
         <a class="wordmark" href="/">Trest<i>.</i></a>
         <nav aria-label="Footer">
           <a href="/app/">App</a>
+          <a href="/docs/">Docs</a>
           <a href="#source" data-soon>GitHub</a>
           <a href="#video" data-soon>Video</a>
         </nav>

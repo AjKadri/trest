@@ -391,3 +391,20 @@ a.forkbadge:hover { background: var(--stake-2); }
 .copysig:hover { background: var(--reward-soft); }
 @media (max-width: 520px) { .txlist li { grid-template-columns: 1fr; } .copysig { justify-self: start; } }
 .foot { margin-top: 0; }
+
+/* ===== docs page ===== */
+.docs { max-width: 820px; padding-top: 48px; padding-bottom: 72px; }
+.docs h1 { font-size: clamp(34px, 5.4vw, 56px); margin: 18px 0 14px; }
+.docs h2 { font-size: clamp(24px, 3vw, 32px); margin: 0 0 12px; max-width: none; }
+.docs section { padding: 34px 0 6px; border-top: 1px solid var(--line-2); margin-top: 28px; scroll-margin-top: 90px; }
+.docs p, .docs li { font-size: 18px; line-height: 1.55; color: var(--ink); max-width: 66ch; }
+.docs ul, .docs ol { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
+.docs p + p { margin-top: 12px; }
+.docs .small { font-size: 15px; color: var(--muted); }
+.docs .example { background: var(--reward-soft); border-left: 4px solid var(--stake); border-radius: 0 12px 12px 0; padding: 14px 16px; margin-top: 16px; color: var(--ink); }
+.toc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+.toc a { border: 1.5px solid var(--stake); color: var(--stake); text-decoration: none; border-radius: 999px; padding: 7px 14px; font-weight: 600; font-size: 14.5px; min-height: 40px; display: inline-flex; align-items: center; }
+.toc a:hover { background: var(--reward-soft); }
+.docs-cta { margin-top: 40px; }
+.nav nav a[aria-current="page"] { color: var(--ink); font-weight: 600; }
+.docs .forkbadge { color: var(--on-stake); font-size: 14px; }

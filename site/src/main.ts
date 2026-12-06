@@ -2,7 +2,7 @@
 import "./site.css";
 import { loadFonts } from "@app/fonts.ts";
 import { COPY } from "@app/copy.ts";
-const MAYA_SOL = Number(COPY.MAYA.sol);
+const ADVANCE = Number(COPY.MAYA.advance); // the sample user's advance, from the shared copy file
 
 loadFonts();
 // The gateway (live data, /health) is on the VPS; set at build time (VITE_API_URL), else same origin.
@@ -113,19 +113,15 @@ fetch(`${API}/api/proof`).then((r) => r.json()).then((d) => {
 // How-it-works visuals: each step has its own scene. The CSS drives the shapes; these drive the numbers.
 function runStep(n: string): () => void {
   const off: Array<() => void> = [];
-  if (n === "1") {
-    const el = document.getElementById("v1tick")!, perMs = (MAYA_SOL * 0.048) / (365.25 * 86400 * 1000), t0 = performance.now();
-    const id = setInterval(() => (el.textContent = ((performance.now() - t0) * perMs).toFixed(9)), reduce ? 1000 : 100);
-    off.push(() => clearInterval(id));
-  } else if (n === "2") {
+  if (n === "2") {
     const el = document.getElementById("v2bal")!;
-    if (reduce) { el.textContent = "$40.00"; return () => {}; }
+    if (reduce) { el.textContent = "$" + ADVANCE.toFixed(2); return () => {}; }
     let raf = 0;
     const cycle = () => {
       const t0 = performance.now(); el.textContent = "$0.00";
       const tick = (t: number) => {
         const k = Math.max(0, Math.min(1, (t - t0 - 2300) / 2600)), e = 1 - Math.pow(1 - k, 3);
-        el.textContent = "$" + (40 * e).toFixed(2);
+        el.textContent = "$" + (ADVANCE * e).toFixed(2);
         if (t - t0 < 7800) raf = requestAnimationFrame(tick);
       };
       raf = requestAnimationFrame(tick);
@@ -162,13 +158,8 @@ function runStep(n: string): () => void {
   return () => off.forEach((f) => f());
 }
 
-// Hero: the stake keeps earning (100 SOL at the configured 4.8% APY, accrued live since page load) and the
-// trading balance fills as the reward tokens flow in. Under reduced motion the balance shows its final value.
-const accrued = document.getElementById("accrued");
-if (accrued) {
-  const perMs = (MAYA_SOL * 0.048) / (365.25 * 86400 * 1000), start = performance.now();
-  setInterval(() => (accrued.textContent = ((performance.now() - start) * perMs).toFixed(9)), reduce ? 1000 : 120);
-}
+// Hero: the trading balance fills as the reward tokens flow in (a count-up of the advance, not a reward ticker).
+// Under reduced motion the balance shows its final value.
 const hbal = document.getElementById("hbal");
 if (hbal && !reduce) {
   const to = Number(hbal.dataset.to), t0 = performance.now(), dur = 6000;
