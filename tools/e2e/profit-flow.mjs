@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync, renameSync, readdirSync } from "node:fs";
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const OUT = arg("out", "out"), URL = arg("url", "https://trest-finance.vercel.app/"), SIDE = arg("side", "long");
-const MIN_PNL = Number(arg("min", "0.02")), MAX_MS = Number(arg("max-min", "30")) * 60_000;
+const MIN_PNL = Number(arg("min", "0.12")), MAX_MS = Number(arg("max-min", "30")) * 60_000;
 mkdirSync(OUT, { recursive: true });
 const t0 = Date.now(), log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s]`, ...a);
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
