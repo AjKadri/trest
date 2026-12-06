@@ -1,6 +1,8 @@
 // Landing page behaviour: fonts, scroll reveal, sticky "how it works", count-ups, live stake figure and proof links.
 import "./site.css";
 import { loadFonts } from "@app/fonts.ts";
+import { COPY } from "@app/copy.ts";
+const MAYA_SOL = Number(COPY.MAYA.sol);
 
 loadFonts();
 // The gateway (live data, /health) is on the VPS; set at build time (VITE_API_URL), else same origin.
@@ -112,7 +114,7 @@ fetch(`${API}/api/proof`).then((r) => r.json()).then((d) => {
 function runStep(n: string): () => void {
   const off: Array<() => void> = [];
   if (n === "1") {
-    const el = document.getElementById("v1tick")!, perMs = (26.3 * 0.048) / (365.25 * 86400 * 1000), t0 = performance.now();
+    const el = document.getElementById("v1tick")!, perMs = (MAYA_SOL * 0.048) / (365.25 * 86400 * 1000), t0 = performance.now();
     const id = setInterval(() => (el.textContent = ((performance.now() - t0) * perMs).toFixed(9)), reduce ? 1000 : 100);
     off.push(() => clearInterval(id));
   } else if (n === "2") {
@@ -160,11 +162,11 @@ function runStep(n: string): () => void {
   return () => off.forEach((f) => f());
 }
 
-// Hero: the stake keeps earning (26.30 SOL at the configured 4.8% APY, accrued live since page load) and the
+// Hero: the stake keeps earning (100 SOL at the configured 4.8% APY, accrued live since page load) and the
 // trading balance fills as the reward tokens flow in. Under reduced motion the balance shows its final value.
 const accrued = document.getElementById("accrued");
 if (accrued) {
-  const perMs = (26.3 * 0.048) / (365.25 * 86400 * 1000), start = performance.now();
+  const perMs = (MAYA_SOL * 0.048) / (365.25 * 86400 * 1000), start = performance.now();
   setInterval(() => (accrued.textContent = ((performance.now() - start) * perMs).toFixed(9)), reduce ? 1000 : 120);
 }
 const hbal = document.getElementById("hbal");

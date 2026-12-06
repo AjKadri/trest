@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Trest · Trade with your staking rewards</title>
     <meta name="description" content="Take an advance on your future staking rewards and trade SOL on Phoenix, while your stake rests and comes back in full." />
-    <meta name="theme-color" content="#f5f2ec" />
+    <meta name="theme-color" content="#eef5f7" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -66,8 +66,8 @@
             </svg>
             <div class="hcard hstake">
               <div class="hrow"><span class="k">Your stake</span><span class="live"><i aria-hidden="true"></i>resting · earning</span></div>
-              <span class="v num">26.30 SOL</span>
-              <span class="s">20 JitoSOL at the 4.8% expected APY</span>
+              <span class="v num">{{MAYA_SOL}} SOL</span>
+              <span class="s">staked into JitoSOL, 4.8% expected APY</span>
               <span class="tick num">+<span id="accrued">0.000000000</span> SOL earned since you opened this page</span>
             </div>
             <div class="hcard htrade">
@@ -76,7 +76,7 @@
               <span class="s">≈ {{MAYA_MONTHS}} months of future rewards</span>
             </div>
           </div>
-          <figcaption><b>{{D6}}</b> She holds {{MAYA_JITOSOL}} JitoSOL (≈ {{MAYA_SOL}} SOL at the on-chain rate) and takes a ${{MAYA_ADVANCE}} advance: about {{MAYA_MONTHS}} months of rewards at the configured {{MAYA_APY}} expected APY, SOL near ${{MAYA_SOLUSD}}, {{MAYA_FEE}} fee included.</figcaption>
+          <figcaption><b>{{D6}}</b> She deposits {{MAYA_SOL}} SOL (staked into JitoSOL in the same flow) and takes a ${{MAYA_ADVANCE}} advance: about {{MAYA_MONTHS}} months of her rewards at the configured {{MAYA_APY}} expected APY, SOL near ${{MAYA_SOLUSD}}, {{MAYA_FEE}} fee included. The cap for her deposit is {{MAYA_CAP}}.</figcaption>
         </figure>
       </section>
 
@@ -106,7 +106,7 @@
               <span class="coin c1"></span><span class="coin c2"></span><span class="coin c3"></span>
               <div class="vault">
                 <svg class="lock" viewBox="0 0 48 56" focusable="false"><path class="shackle" d="M12 26V18a12 12 0 0 1 24 0v8" /><rect x="6" y="26" width="36" height="26" rx="6" /></svg>
-                <span class="num vsol">26.30 SOL</span><span class="k">locked · still earning</span>
+                <span class="num vsol">{{MAYA_SOL}} SOL</span><span class="k">locked · still earning</span>
               </div>
             </div>
             <div class="hv hv2" data-hv="2">
@@ -115,7 +115,7 @@
               <div class="v2-bal"><span class="k">Trading balance</span><span class="num" id="v2bal">${{MAYA_ADVANCE}}.00</span></div>
             </div>
             <div class="hv hv3" data-hv="3">
-              <div class="v3-stake"><span class="k">Your stake</span><span class="num">26.30 SOL</span><span class="k">untouched</span></div>
+              <div class="v3-stake"><span class="k">Your stake</span><span class="num">{{MAYA_SOL}} SOL</span><span class="k">untouched</span></div>
               <div class="v3-chart">
                 <div class="v3-head"><span class="tag long">Long · 0.10 SOL</span><span class="num v3-pnl" id="v3pnl">+$0.00</span></div>
                 <svg viewBox="0 0 300 150" preserveAspectRatio="none" focusable="false">
@@ -130,7 +130,7 @@
           </div>
           <ol class="howsteps">
             <li class="howstep" data-step="1"><span class="n num">01</span><h3>Deposit SOL or JitoSOL</h3><p>Your stake goes into the vault and keeps earning staking rewards. SOL is staked into JitoSOL in the same flow.</p></li>
-            <li class="howstep" data-step="2"><span class="n num">02</span><h3>Take an advance on your future rewards</h3><p>Choose a dollar amount, capped at 80% of a year of expected rewards. You see how many months of rewards it uses and when it should be repaid. Example: {{D6}} A ${{MAYA_ADVANCE}} advance uses about {{MAYA_MONTHS}} months of her rewards.</p></li>
+            <li class="howstep" data-step="2"><span class="n num">02</span><h3>Take an advance on your future rewards</h3><p>Choose a dollar amount, capped at 80% of a year of expected rewards. You see how many months of rewards it uses and when it should be repaid. Example: {{D6}} On {{MAYA_SOL}} SOL, a ${{MAYA_ADVANCE}} advance uses about {{MAYA_MONTHS}} months of her rewards (her cap is {{MAYA_CAP}}).</p></li>
             <li class="howstep" data-step="3"><span class="n num">03</span><h3>Trade on Phoenix. Your stake rests.</h3><p>Go long or short on SOL with the advance. Profits are yours to withdraw. Rewards repay the advance; then your stake comes back in full.</p></li>
           </ol>
         </div>
@@ -169,10 +169,11 @@
             <div><p class="count num" data-count="3">3</p><p class="small">unit tests of the advance, cap and settlement math</p></div>
             <div><p class="count num"><span data-count="0">0</span> <span class="unit">SOL</span></p><p class="small">of stake lost after a total loss of the advance (test 2: stake-pool growth is simulated in the test)</p></div>
           </div>
-          <p class="lede">Total-loss test: after 17 losing trades left <span class="num">$0.44</span> of a <span class="num">$40</span> advance, settling still returned the full <span class="num">26.30</span> SOL deposit value plus leftover rewards, and the pool received exactly its repayment target.</p>
+          <p class="lede">Total-loss test (the test's own numbers, not Maya's): after 17 losing trades left <span class="num">$0.44</span> of a <span class="num">$40</span> advance, settling still returned the full <span class="num">26.30</span> SOL deposit value plus leftover rewards, and the pool received exactly its repayment target.</p>
           <div class="txlist">
             <h3>Real transactions on today's fork</h3>
             <ul id="txs"><li class="small">Loading today's transactions…</li></ul>
+            <p class="small">{{PROOF_NOTE}}</p>
             <p class="small">Each opens the in-app transaction view, read from the fork's own RPC. The fork resets daily at 00:00 UTC, so these are refreshed after every reset.</p>
           </div>
         </div>
@@ -203,11 +204,8 @@ console.log(q.jitosolToUser, q.usdcToPool, q.price);</code></pre>
         <div id="limits" class="limits"><h3>Limits, one line each</h3><ul><li>{{D1}}</li><li>{{D2}}</li><li>{{D3}}</li><li>{{D4}}</li><li>{{D10}}</li></ul></div>
         <details><summary>Is this live on mainnet?</summary><p>Not yet. Trest runs on a fork of Solana mainnet with test funds. The real Phoenix and Jito programs run on it, with prices copied from mainnet. The fork resets daily at 00:00 UTC, so test wallets and advances start fresh each day.</p></details>
         <details><summary>Why a fork?</summary><p>It runs the same programs and market data as mainnet, so every rule is exercised for real, without anyone risking real money while Trest is being built.</p></details>
-        <details><summary>Where does the trading liquidity come from?</summary><p>On the fork, from a demo market maker that quotes around the live mainnet price. On mainnet, liquidity comes from Phoenix's own market makers.</p></details>
         <details><summary>Is time sped up anywhere?</summary><p>Only in tests, to check settlement after months of rewards. The live fork runs in real time, so repayment there moves at the real staking rate.</p></details>
         <details><summary>When is my advance repaid?</summary><p>When your stake's rewards have covered the advance plus a 3% fee, at real staking rates. If rates drop, the end date moves later; your deposit is never reduced to make up for it unless you choose to leave early.</p></details>
-        <details><summary>What does mainnet launch need?</summary><p>A funded pool to pay advances from, and Phoenix's standard onboarding for vault accounts (on the fork, a stand-in onboarding key is used).</p></details>
-        <details><summary>Where is it available?</summary><p>Not where Phoenix isn't available.</p></details>
       </div></section>
 
       <!-- 9. Final call to action -->

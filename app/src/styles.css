@@ -245,3 +245,12 @@ button.netbadge { font: inherit; font-size: 12px; cursor: pointer; min-height: 3
 .countdown { white-space: nowrap; }
 .balhead > span:first-child { flex: 1; }
 .toast :not(.t):not(a):not(button) { color: var(--on-stake-2); }
+
+/* ===== confirm summary (replaces the worst-case boxes) ===== */
+.confirm { margin: 0; border: 1.5px solid var(--stake); border-radius: 14px; background: var(--surface); padding: 4px 14px; }
+.confirm > div { display: grid; grid-template-columns: minmax(104px, 34%) 1fr; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); align-items: baseline; }
+.confirm > div:first-child { border-top: 0; }
+.confirm dt { font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.confirm dd { margin: 0; text-align: right; font-family: var(--mono); font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+.confirm > div:last-child dd { font-family: var(--body); font-size: 13.5px; }
+@media (max-width: 520px) { .confirm > div { grid-template-columns: 36% 1fr; gap: 8px; } }
