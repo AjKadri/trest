@@ -6,7 +6,7 @@ const p = await (await b.newContext({ viewport: { width: 1280, height: 860 } }))
 let blocked = true;
 await p.route("https://trest-api.ajkadri.dev/**", (r) => (blocked ? r.abort("internetdisconnected") : r.continue()));
 await p.goto("https://trest-finance.vercel.app/app/");
-await p.getByRole("button", { name: "Skip" }).click();
+await p.getByRole("button", { name: "Try without a wallet" }).click();
 await p.getByText("Network is down, back shortly.").waitFor({ timeout: 30_000 });
 console.log("API unreachable -> app shows:", (await p.locator('[role="alert"]').allInnerTexts()).map((t) => t.replace(/\s+/g, " ")).join(" | "));
 await p.screenshot({ path: `${OUT}/app-network-down.png` });

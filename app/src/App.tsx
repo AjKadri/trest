@@ -240,7 +240,7 @@ function Shell({ wallet, st, onStartOver, children }: { wallet: Wallet | null; s
       )}
       {showKey && wallet && <div className="note" style={{ marginTop: 8 }}>Test wallet secret key (base58, test funds only): <code style={{ wordBreak: "break-all" }}>{exportKey(wallet)}</code> <CopyBtn text={exportKey(wallet)} /></div>}
       <main>{children}</main>
-      <footer>Test wallet on a mainnet fork. Test funds only. Real Phoenix and Jito programs; prices from mainnet. <a href={`${API_URL}/health`} target="_blank" rel="noreferrer">Network status</a></footer>
+      <footer>Test wallet on a mainnet fork. Test funds only. Real Phoenix and Jito programs; prices from mainnet.</footer>
     </div>
   );
 }

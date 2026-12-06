@@ -43,7 +43,7 @@
       <!-- 1. Hero -->
       <section class="hero wrap">
         <div class="hero-copy">
-          <p class="eyebrow">Trest<span class="reward">.</span></p>
+          <p class="forkbadge"><i aria-hidden="true"></i>Live on a Solana mainnet fork · test funds only</p>
           <h1>Your SOL is working. Now it can trade too.</h1>
           <p class="lede">Trade with your staking rewards while your stake rests.</p>
           <div class="row">
@@ -52,20 +52,28 @@
           </div>
           <p class="proofline"><span class="num" data-count="11">11</span> integration tests pass against the real Phoenix, Jito and Ember programs. <a href="#proof">See the proof</a></p>
         </div>
-        <figure class="hero-visual" aria-label="Your stake stays still and keeps earning; its future rewards become a trading balance.">
-          <div class="bigflow">
-            <div class="bstake">
-              <span class="k">Your stake · resting</span>
+        <figure class="hero-visual" aria-label="Your stake stays still and keeps earning; its future rewards flow into a trading balance.">
+          <div class="hflow">
+            <svg class="hpath" viewBox="0 0 560 520" aria-hidden="true" focusable="false">
+              <path id="drip" class="track" d="M 236 190 C 236 300, 400 230, 400 352" />
+              <g class="tokens">
+                <circle r="9"><animateMotion dur="3s" repeatCount="indefinite" begin="0s"><mpath href="#drip" /></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.18;.8;1" dur="3s" repeatCount="indefinite" begin="0s" /></circle>
+                <circle r="7"><animateMotion dur="3s" repeatCount="indefinite" begin="-0.6s"><mpath href="#drip" /></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.18;.8;1" dur="3s" repeatCount="indefinite" begin="-0.6s" /></circle>
+                <circle r="9"><animateMotion dur="3s" repeatCount="indefinite" begin="-1.2s"><mpath href="#drip" /></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.18;.8;1" dur="3s" repeatCount="indefinite" begin="-1.2s" /></circle>
+                <circle r="6"><animateMotion dur="3s" repeatCount="indefinite" begin="-1.8s"><mpath href="#drip" /></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.18;.8;1" dur="3s" repeatCount="indefinite" begin="-1.8s" /></circle>
+                <circle r="8"><animateMotion dur="3s" repeatCount="indefinite" begin="-2.4s"><mpath href="#drip" /></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.18;.8;1" dur="3s" repeatCount="indefinite" begin="-2.4s" /></circle>
+              </g>
+            </svg>
+            <div class="hcard hstake">
+              <div class="hrow"><span class="k">Your stake</span><span class="live"><i aria-hidden="true"></i>resting · earning</span></div>
               <span class="v num">26.30 SOL</span>
-              <span class="s">20 JitoSOL, still earning</span>
+              <span class="s">20 JitoSOL at the 4.8% expected APY</span>
+              <span class="tick num">+<span id="accrued">0.000000000</span> SOL earned since you opened this page</span>
             </div>
-            <div class="bstream" aria-hidden="true">
-              <span class="bdrop"></span><span class="bdrop"></span><span class="bdrop"></span><span class="bdrop"></span>
-            </div>
-            <div class="btrade">
-              <span class="k">Rewards advance → trade balance</span>
-              <span class="v num">$38.00</span>
-              <span class="s">≈ 6.7 months of rewards</span>
+            <div class="hcard htrade">
+              <span class="k">Trading balance · rewards advance</span>
+              <span class="v num" id="hbal" data-to="38">$38.00</span>
+              <span class="s">≈ 6.7 months of future rewards</span>
             </div>
           </div>
           <figcaption>Example with a synthetic user, Maya: 20 JitoSOL (≈ 26.30 SOL at the on-chain rate) and a $38 advance at the configured 4.8% expected APY.</figcaption>
@@ -73,7 +81,7 @@
       </section>
 
       <!-- 2. Problem -->
-      <section class="band reveal">
+      <section class="band probband reveal">
         <div class="wrap split">
           <div>
             <p class="eyebrow">The problem</p>
@@ -93,19 +101,30 @@
         <h2>Three steps. Your stake rests through all of them.</h2>
         <div class="howgrid">
           <div class="howvisual" aria-hidden="true">
-            <div class="hv" data-hv="1">
-              <div class="hv-stake fill"><span class="num">26.30 SOL</span><span class="k">deposited · earning</span></div>
+            <div class="hv hv1" data-hv="1">
+              <div class="v1-apy"><span class="k">Earning</span><span class="num v1-rate">4.8% APY</span><span class="num v1-tick">+<span id="v1tick">0.000000000</span> SOL</span></div>
+              <span class="coin c1"></span><span class="coin c2"></span><span class="coin c3"></span>
+              <div class="vault">
+                <svg class="lock" viewBox="0 0 48 56" focusable="false"><path class="shackle" d="M12 26V18a12 12 0 0 1 24 0v8" /><rect x="6" y="26" width="36" height="26" rx="6" /></svg>
+                <span class="num vsol">26.30 SOL</span><span class="k">locked · still earning</span>
+              </div>
             </div>
-            <div class="hv" data-hv="2">
-              <div class="hv-stake"><span class="num">26.30 SOL</span><span class="k">resting</span></div>
-              <div class="hv-arrow"><span class="bdrop"></span><span class="bdrop"></span></div>
-              <div class="hv-adv"><span class="num">$38.00</span><span class="k">advance</span></div>
+            <div class="hv hv2" data-hv="2">
+              <span class="v2-cap">Future months of rewards</span>
+              <span class="mb" style="--i:0;--h:38px"></span><span class="mb" style="--i:1;--h:44px"></span><span class="mb" style="--i:2;--h:40px"></span><span class="mb" style="--i:3;--h:46px"></span><span class="mb" style="--i:4;--h:42px"></span><span class="mb" style="--i:5;--h:45px"></span><span class="mb" style="--i:6;--h:30px"></span>
+              <div class="v2-bal"><span class="k">Trading balance</span><span class="num" id="v2bal">$38.00</span></div>
             </div>
-            <div class="hv" data-hv="3">
-              <div class="hv-trade">
-                <div class="row"><span class="tag pos">Long</span><span class="num">0.10 SOL</span></div>
-                <div class="num big2">SOL-PERP</div>
-                <div class="k">on Phoenix · stake still resting</div>
+            <div class="hv hv3" data-hv="3">
+              <div class="v3-stake"><span class="k">Your stake</span><span class="num">26.30 SOL</span><span class="k">untouched</span></div>
+              <div class="v3-chart">
+                <div class="v3-head"><span class="tag long">Long · 0.10 SOL</span><span class="num v3-pnl" id="v3pnl">+$0.00</span></div>
+                <svg viewBox="0 0 300 150" preserveAspectRatio="none" focusable="false">
+                  <line class="entryline" x1="0" x2="300" y1="96" y2="96" />
+                  <path id="v3path" class="price" d="M0 112 C20 108 30 120 50 112 S80 92 96 96 S130 70 150 76 S180 50 205 58 S250 30 300 22" />
+                  <path id="v3drawn" class="priceon" d="" />
+                  <circle id="v3dot" r="6" cx="0" cy="112" />
+                </svg>
+                <span class="v3-note">Illustration, not a real trade</span>
               </div>
             </div>
           </div>
@@ -121,7 +140,7 @@
       <section id="promise" class="promise reveal">
         <div class="wrap">
           <p class="eyebrow">The promise</p>
-          <p class="promise-big">Worst case, you give up the rewards you chose to advance. Your stake comes back in full when the term ends.</p>
+          <p class="promise-big">Worst case, you give up the rewards you chose to advance. <em>Your stake comes back in full</em> when the term ends.</p>
           <p class="lede promise-fine">Leaving early repays what your rewards haven't covered yet, from your deposit, at a price you see and lock before confirming.</p>
         </div>
       </section>
@@ -141,7 +160,7 @@
       </section>
 
       <!-- 6. Proof -->
-      <section id="proof" class="band reveal">
+      <section id="proof" class="band proofband reveal">
         <div class="wrap">
           <p class="eyebrow">Proof</p>
           <h2>Checked against the real programs.</h2>
@@ -178,7 +197,7 @@ console.log(q.jitosolToUser, q.usdcToPool, q.price);</code></pre>
       </section>
 
       <!-- 8. FAQ & limitations -->
-      <section id="faq" class="wrap faq">
+      <section id="faq" class="faqband"><div class="wrap faq">
         <p class="eyebrow">FAQ &amp; limitations</p>
         <h2>Straight answers.</h2>
         <details><summary>Is this live on mainnet?</summary><p>Not yet. Trest runs on a fork of Solana mainnet with test funds. The real Phoenix and Jito programs run on it, with prices copied from mainnet. The fork resets daily at 00:00 UTC, so test wallets and advances start fresh each day.</p></details>
@@ -188,7 +207,7 @@ console.log(q.jitosolToUser, q.usdcToPool, q.price);</code></pre>
         <details><summary>When is my advance repaid?</summary><p>When your stake's rewards have covered the advance plus a 3% fee, at real staking rates. If rates drop, the end date moves later; your deposit is never reduced to make up for it unless you choose to leave early.</p></details>
         <details><summary>What does mainnet launch need?</summary><p>A funded pool to pay advances from, and Phoenix's standard onboarding for vault accounts (on the fork, a stand-in onboarding key is used).</p></details>
         <details><summary>Where is it available?</summary><p>Not where Phoenix isn't available.</p></details>
-      </section>
+      </div></section>
 
       <!-- 9. Final call to action -->
       <section class="cta reveal">
@@ -207,8 +226,6 @@ console.log(q.jitosolToUser, q.usdcToPool, q.price);</code></pre>
           <a href="/app/">App</a>
           <a href="#source" data-soon>GitHub</a>
           <a href="#video" data-soon>Video</a>
-          <a href="#source" data-soon>AI_USAGE.md</a>
-          <a href="/health" data-api-href="/health">Network status</a>
         </nav>
         <p class="small">Built for the Solana Perps and Prediction Markets Hackathon. Mainnet fork · test funds · resets daily 00:00 UTC.</p>
       </div>

@@ -1,16 +1,21 @@
 /* Trest — app styles. Light editorial base, one accent that means "rewards", mono for every number. */
 
 :root {
-  --bg: #f5f2ec;          /* off-white paper */
-  --surface: #fbfaf7;
-  --ink: #17150f;         /* near-black */
-  --ink-2: #4a463d;
-  --muted: #6f6a5f;
-  --line: #e2ddd2;
-  --line-2: #cfc8b9;
-  --reward: #c8510f;      /* the one accent: rewards and the advance */
-  --reward-soft: #f6e3d4;
-  --reward-ink: #8a360a;
+  --bg: #eef5f7;          /* cool paper */
+  --surface: #f9fcfd;
+  --ink: #0e1a26;
+  --ink-2: #34465a;
+  --muted: #52647a;
+  --line: #d6e3ea;
+  --line-2: #b9cdd8;
+  --stake: #213a58;       /* the stake at rest */
+  --stake-2: #2f4f75;
+  --on-stake: #f1f7fb;
+  --on-stake-2: #b9cde0;
+  --reward: #09d1c7;      /* rewards at work */
+  --reward-soft: #c9f3f0;
+  --reward-ink: #0a6577;  /* reward colour as text on light (AA) */
+  --on-reward: #0e2236;
   --pos: #16723c;         /* profit / success only */
   --pos-soft: #e3f1e7;
   --neg: #b3261e;         /* loss / failure only */
@@ -68,16 +73,16 @@ a { color: inherit; }
 /* ---------- tabs ---------- */
 .tabs { display: flex; gap: 4px; border: 1px solid var(--line-2); border-radius: 999px; padding: 4px; background: var(--surface); width: max-content; max-width: 100%; overflow-x: auto; margin-top: 18px; }
 .tabs button { border: 0; background: none; font: 600 14px var(--body); padding: 8px 16px; border-radius: 999px; color: var(--ink-2); cursor: pointer; white-space: nowrap; min-height: 38px; }
-.tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); }
+.tabs button[aria-selected="true"] { background: var(--stake); color: var(--on-stake); }
 
 /* ---------- buttons: primary (solid), secondary (outline), tertiary (text) ---------- */
 .btn { --h: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--h); padding: 0 20px; border-radius: 999px; font: 600 15px var(--body); cursor: pointer; border: 1.5px solid transparent; transition: background-color .15s, color .15s, border-color .15s, transform .08s; text-decoration: none; }
 .btn:active:not(:disabled) { transform: translateY(1px); }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
-.btn-primary { background: var(--ink); color: var(--bg); }
-.btn-primary:hover:not(:disabled) { background: #2d2a22; }
+.btn-primary { background: var(--stake); color: var(--on-stake); }
+.btn-primary:hover:not(:disabled) { background: var(--stake-2); }
 .btn-secondary { background: transparent; border-color: var(--ink); color: var(--ink); }
-.btn-secondary:hover:not(:disabled) { background: #ece7dc; }
+.btn-secondary:hover:not(:disabled) { background: var(--reward-soft); }
 .btn-tertiary { --h: 36px; background: none; padding: 0 6px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .btn-tertiary:hover:not(:disabled) { color: var(--reward-ink); }
 .btn-danger { background: transparent; border-color: var(--neg); color: var(--neg); }
@@ -90,7 +95,7 @@ a { color: inherit; }
 /* ---------- segmented control ---------- */
 .seg { display: inline-flex; border: 1.5px solid var(--ink); border-radius: 999px; padding: 3px; }
 .seg button { border: 0; background: none; font: 600 14px var(--body); padding: 8px 16px; border-radius: 999px; cursor: pointer; min-height: 40px; color: var(--ink); }
-.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.seg button[aria-pressed="true"] { background: var(--stake); color: var(--on-stake); }
 
 /* ---------- inputs ---------- */
 .field { display: flex; align-items: center; border: 1.5px solid var(--line-2); border-radius: 12px; background: var(--surface); padding: 0 14px; min-height: 52px; max-width: 100%; }
@@ -113,16 +118,16 @@ input[type=range] { width: 100%; accent-color: var(--reward); height: 32px; }
 .hold .fill { position: absolute; inset: 0; background: var(--reward); transform-origin: left; transform: scaleX(var(--p)); opacity: .9; }
 .hold.danger .fill { background: var(--neg); }
 .hold .label { position: relative; }
-.hold[data-holding="true"] { color: #fff; }
+
 .holdhint { font-size: 12.5px; color: var(--muted); text-align: center; margin-top: 6px; }
 .holdwarn { margin-top: 10px; }
 
 /* ---------- stake flow (signature animation) ---------- */
 .flow { display: grid; grid-template-columns: minmax(0, 1fr) 90px minmax(0, 1fr); align-items: center; gap: 0; margin: 6px 0 2px; }
-.stakeblock { background: var(--ink); color: var(--bg); border-radius: 12px; padding: 14px; min-height: 92px; display: flex; flex-direction: column; justify-content: space-between; }
-.stakeblock .k { font-size: 12px; opacity: .7; } .stakeblock .v { font: 600 19px var(--mono); }
-.tradebal { border: 1.5px solid var(--reward); background: var(--reward-soft); border-radius: 12px; padding: 14px; min-height: 92px; display: flex; flex-direction: column; justify-content: space-between; }
-.tradebal .k { font-size: 12px; color: var(--reward-ink); } .tradebal .v { font: 600 19px var(--mono); }
+.stakeblock { background: var(--stake); color: var(--on-stake); border-radius: 12px; padding: 14px; min-height: 92px; display: flex; flex-direction: column; justify-content: space-between; }
+.stakeblock .k { font-size: 12px; color: var(--on-stake-2); } .stakeblock .v { font: 600 19px var(--mono); }
+.tradebal { background: var(--reward); color: var(--on-reward); border-radius: 12px; padding: 14px; min-height: 92px; display: flex; flex-direction: column; justify-content: space-between; }
+.tradebal .k { font-size: 12px; color: var(--on-reward); font-weight: 600; } .tradebal .v { font: 600 19px var(--mono); }
 .stream { position: relative; height: 92px; }
 .stream::before { content: ""; position: absolute; left: 6px; right: 6px; top: 50%; border-top: 1.5px dashed var(--line-2); }
 .drop { position: absolute; top: calc(50% - 5px); left: 0; width: 10px; height: 10px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--reward); opacity: 0; animation: drop 3.2s cubic-bezier(.45, .05, .55, .95) infinite; }
@@ -131,7 +136,7 @@ input[type=range] { width: 100%; accent-color: var(--reward); height: 32px; }
 .flowcap { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
 
 /* ---------- meter ---------- */
-.meter { height: 12px; border-radius: 999px; background: #ebe6db; overflow: hidden; }
+.meter { height: 12px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .meter > div { height: 100%; background: var(--reward); border-radius: 999px; transition: width .6s ease; }
 
 /* ---------- skeleton ---------- */
@@ -148,10 +153,10 @@ input[type=range] { width: 100%; accent-color: var(--reward); height: 32px; }
 .toasts { position: fixed; z-index: 20; top: 12px; left: 50%; transform: translateX(-50%); width: min(520px, calc(100% - 24px)); display: grid; gap: 8px; max-height: 40vh; overflow-y: auto; pointer-events: none; }
 .toasts > * { pointer-events: auto; }
 @media (min-width: 1100px) { .toasts { left: auto; right: 16px; transform: none; width: 360px; } }
-.toast { background: var(--surface); border: 1px solid var(--line-2); border-left: 4px solid var(--muted); border-radius: 12px; padding: 10px 12px; box-shadow: 0 6px 24px rgba(23, 21, 15, .08); font-size: 14.5px; }
+.toast { background: var(--surface); border: 1px solid var(--line-2); border-left: 4px solid var(--muted); border-radius: 12px; padding: 10px 12px; box-shadow: 0 6px 24px rgba(14, 26, 38, .10); font-size: 14.5px; }
 .toast.ok { border-left-color: var(--pos); } .toast.fail { border-left-color: var(--neg); } .toast.pending { border-left-color: var(--reward); }
 .toast .t { font-weight: 600; }
-.modal-back { position: fixed; inset: 0; background: rgba(23, 21, 15, .35); z-index: 30; display: grid; place-items: end center; }
+.modal-back { position: fixed; inset: 0; background: rgba(14, 26, 38, .45); z-index: 30; display: grid; place-items: end center; }
 @media (min-width: 640px) { .modal-back { place-items: center; } }
 .modal { background: var(--bg); width: min(640px, 100%); max-height: 86vh; overflow: auto; border-radius: 18px 18px 0 0; padding: 22px; }
 @media (min-width: 640px) { .modal { border-radius: 18px; } }
@@ -181,3 +186,45 @@ footer { margin-top: 30px; font-size: 12.5px; color: var(--muted); }
   .stakeblock .v, .tradebal .v { font-size: 16px; white-space: nowrap; }
   .stakeblock .k, .tradebal .k { font-size: 11px; line-height: 1.3; }
 }
+
+
+/* ===================== Design pass (palette F) ===================== */
+.shell { padding-top: 14px; }
+.topbar { background: var(--stake); color: var(--on-stake); border: 0; border-radius: 18px; padding: 12px 14px 12px 18px; }
+.topbar .wordmark { color: var(--on-stake); } .topbar .wordmark i { color: var(--reward); }
+.topbar .netbadge { color: var(--on-stake); background: var(--stake-2); border-color: transparent; }
+.topbar .chip { background: var(--stake-2); border-color: transparent; color: var(--on-stake); }
+.topbar .chip .btn-tertiary, .topbar .chip button { color: var(--on-stake); }
+.balances { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; margin-top: 12px; color: var(--ink-2); }
+.balances b { color: var(--stake); }
+.card { border-radius: 16px; border-color: var(--line-2); }
+.big { color: var(--stake); }
+.reward { color: var(--reward-ink); }
+.tabs { border-color: var(--stake); }
+.tabs button[aria-selected="true"] { background: var(--stake); color: var(--on-stake); }
+.seg { border-color: var(--stake); } .seg button { color: var(--stake); } .seg button[aria-pressed="true"] { background: var(--stake); color: var(--on-stake); }
+.btn-secondary { border-color: var(--stake); color: var(--stake); }
+.btn-tertiary { color: var(--stake); }
+.worst { border-left-color: var(--stake); background: var(--reward-soft); }
+.hold { background: var(--surface); color: var(--stake); border-color: var(--stake); }
+.hold:hover:not(:disabled) { background: var(--reward-soft); }
+.hold .fill { background: var(--reward); opacity: 1; }
+.hold.danger { border-color: var(--neg); color: #7a1812; } .hold.danger .fill { background: #f3c4bf; }
+.hold[data-holding="true"] { color: var(--on-reward); } .hold.danger[data-holding="true"] { color: #7a1812; }
+.toast { background: var(--stake); color: var(--on-stake); border-color: transparent; border-left-width: 6px; box-shadow: 0 10px 30px rgba(14, 26, 38, .25); }
+.toast .t { color: #fff; }
+.toast.pending { border-left-color: var(--reward); } .toast.ok { border-left-color: #5fd08b; } .toast.fail { border-left-color: #ff8a80; }
+.toast a { color: var(--reward); }
+.netdown, .banner { background: var(--stake); color: var(--on-stake); }
+.firstnotice { border: 2px solid var(--stake); background: var(--reward-soft); color: var(--on-reward); border-radius: 14px; padding: 14px 16px; font-size: 16px; line-height: 1.45; margin-top: 22px; }
+.firstnotice b { font-weight: 700; }
+.chart .line { stroke: var(--stake); } .chart .area { fill: var(--reward-soft); }
+input[type=range] { accent-color: var(--stake); }
+footer { color: var(--ink-2); }
+.small, .stat .label, .holdhint, .flowcap { color: var(--muted); }
+@media (max-width: 520px) {
+  .topbar { padding: 10px 12px; gap: 8px; }
+  .topbar .wordmark { font-size: 22px; }
+  .balances { padding: 10px 12px; gap: 10px 14px; }
+}
+.firstnotice { margin-top: 16px; }

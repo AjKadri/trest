@@ -17,7 +17,9 @@ document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
 // How it works: the step nearest the middle of the screen drives the sticky visual.
 const steps = [...document.querySelectorAll<HTMLElement>(".howstep")];
 const views = [...document.querySelectorAll<HTMLElement>(".hv")];
+let stopStep = () => {};
 const setStep = (n: string) => {
+  stopStep(); stopStep = runStep(n);
   steps.forEach((s) => s.classList.toggle("on", s.dataset.step === n));
   views.forEach((v) => v.classList.toggle("on", v.dataset.hv === n));
 };
@@ -85,3 +87,74 @@ fetch(`${API}/api/proof`).then((r) => r.json()).then((d) => {
   document.getElementById("staked")?.closest(".stat-xl")?.remove();
   document.getElementById("staked-src")!.textContent = "";
 });
+
+// How-it-works visuals: each step has its own scene. The CSS drives the shapes; these drive the numbers.
+function runStep(n: string): () => void {
+  const off: Array<() => void> = [];
+  if (n === "1") {
+    const el = document.getElementById("v1tick")!, perMs = (26.3 * 0.048) / (365.25 * 86400 * 1000), t0 = performance.now();
+    const id = setInterval(() => (el.textContent = ((performance.now() - t0) * perMs).toFixed(9)), reduce ? 1000 : 100);
+    off.push(() => clearInterval(id));
+  } else if (n === "2") {
+    const el = document.getElementById("v2bal")!;
+    if (reduce) { el.textContent = "$38.00"; return () => {}; }
+    let raf = 0;
+    const cycle = () => {
+      const t0 = performance.now(); el.textContent = "$0.00";
+      const tick = (t: number) => {
+        const k = Math.max(0, Math.min(1, (t - t0 - 2300) / 2600)), e = 1 - Math.pow(1 - k, 3);
+        el.textContent = "$" + (38 * e).toFixed(2);
+        if (t - t0 < 7800) raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    };
+    cycle();
+    const id = setInterval(cycle, 8000);
+    off.push(() => { clearInterval(id); cancelAnimationFrame(raf); });
+  } else if (n === "3") {
+    const path = document.getElementById("v3path") as unknown as SVGPathElement;
+    const drawn = document.getElementById("v3drawn") as unknown as SVGPathElement;
+    const dot = document.getElementById("v3dot") as unknown as SVGCircleElement;
+    const pnl = document.getElementById("v3pnl")!;
+    const len = path.getTotalLength();
+    drawn.setAttribute("d", path.getAttribute("d")!);
+    const draw = (p: number) => {
+      const pt = path.getPointAtLength(len * p);
+      dot.setAttribute("cx", String(pt.x)); dot.setAttribute("cy", String(pt.y));
+      drawn.style.strokeDasharray = `${len * p} ${len}`;
+      const v = ((96 - pt.y) / 74) * 0.84;
+      pnl.textContent = (v < 0 ? "-" : "+") + "$" + Math.abs(v).toFixed(2);
+      pnl.style.color = v < 0 ? "#ff9d94" : "#7ee2a3";
+    };
+    if (reduce) { draw(1); return () => {}; }
+    let raf = 0;
+    const t0 = performance.now();
+    const tick = (t: number) => {
+      const c = ((t - t0) % 8000) / 8000;
+      draw(c < 0.78 ? c / 0.78 : 1);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    off.push(() => cancelAnimationFrame(raf));
+  }
+  return () => off.forEach((f) => f());
+}
+
+// Hero: the stake keeps earning (26.30 SOL at the configured 4.8% APY, accrued live since page load) and the
+// trading balance fills as the reward tokens flow in. Under reduced motion the balance shows its final value.
+const accrued = document.getElementById("accrued");
+if (accrued) {
+  const perMs = (26.3 * 0.048) / (365.25 * 86400 * 1000), start = performance.now();
+  setInterval(() => (accrued.textContent = ((performance.now() - start) * perMs).toFixed(9)), reduce ? 1000 : 120);
+}
+const hbal = document.getElementById("hbal");
+if (hbal && !reduce) {
+  const to = Number(hbal.dataset.to), t0 = performance.now(), dur = 6000;
+  hbal.textContent = "$0.00";
+  const tick = (t: number) => {
+    const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 2);
+    hbal.textContent = "$" + (to * e).toFixed(2);
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}

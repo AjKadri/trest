@@ -116,17 +116,18 @@ function ApyChart({ series }: { series: { date: string; apy: number }[] }) {
 export function Intro({ onDone }: { onDone: () => void }) {
   return (
     <section className="section">
-      <p className="eyebrow">How Trest works</p>
-      <h1 style={{ marginTop: 8 }}>Trade with your staking rewards. Your stake rests.</h1>
-      <ol className="steps" style={{ listStyle: "none", padding: 0 }}>
+      <h1>Trade with your staking rewards. Your stake rests.</h1>
+      <p className="firstnotice"><b>This runs on a copy of Solana mainnet</b> with real Phoenix and Jito programs and live prices. Funds are test funds, and the network resets daily at 00:00 UTC.</p>
+      <div className="row" style={{ marginTop: 16 }}>
+        <button className="btn btn-primary btn-block" onClick={onDone}>Try without a wallet</button>
+      </div>
+      <p className="small" style={{ marginTop: 8 }}>A test wallet is made in your browser and funded automatically. No sign-up.</p>
+      <p className="eyebrow" style={{ marginTop: 28 }}>How Trest works</p>
+      <ol className="steps" style={{ listStyle: "none", padding: 0, marginTop: 8 }}>
         <li className="step"><span className="n">01</span><div><h2 className="h3">Deposit</h2><p className="small">Lock JitoSOL (or SOL, staked into JitoSOL for you). It keeps earning.</p></div></li>
         <li className="step"><span className="n">02</span><div><h2 className="h3">Take your advance</h2><p className="small">Get dollars now against the rewards it will earn. The advance can be traded, never withdrawn.</p></div></li>
         <li className="step"><span className="n">03</span><div><h2 className="h3">Trade</h2><p className="small">Go long or short on SOL. Profits are yours to withdraw. Your stake rests and comes back in full when rewards have repaid the advance.</p></div></li>
       </ol>
-      <div className="row" style={{ marginTop: 18 }}>
-        <button className="btn btn-primary" onClick={onDone}>Get started</button>
-        <button className="btn btn-tertiary" onClick={onDone}>Skip</button>
-      </div>
     </section>
   );
 }

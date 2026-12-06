@@ -32,7 +32,7 @@ if (RECORD) { // smooth scroll back to the top, then click into the app
   await page.waitForTimeout(2500);
   await page.getByRole("link", { name: /Open app/ }).first().click();
   await page.waitForURL(/\/app\//);
-  await page.getByRole("button", { name: /Get started|Hold to/ }).first().waitFor({ timeout: 30_000 });
+  await page.getByRole("button", { name: /Try without a wallet|Hold to/ }).first().waitFor({ timeout: 30_000 });
   await page.waitForTimeout(2500);
   await page.screenshot({ path: `${OUT}/${tag}-10-into-app.png` });
 }

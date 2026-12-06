@@ -17,7 +17,7 @@ for (const motion of ["no-preference", "reduce"]) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, reducedMotion: motion });
   const page = await ctx.newPage();
   await page.goto(URL);
-  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Try without a wallet" }).click();
   await page.locator(".drop").first().waitFor({ state: "attached" });
   const r = await page.evaluate(() => ({
     dropsDisplay: getComputedStyle(document.querySelector(".drop")).display,
@@ -43,9 +43,9 @@ const tabTo = async (re, max = 40) => {
 };
 const holdKey = async (key, ms = 1700) => { await page.keyboard.down(key); await page.waitForTimeout(ms); await page.keyboard.up(key); };
 await page.goto(URL);
-await page.getByRole("button", { name: "Get started" }).waitFor();
+await page.getByRole("button", { name: "Try without a wallet" }).waitFor();
 await page.locator(".balances .num").first().waitFor({ timeout: 30_000 });
-log("keyboard: focused", await tabTo(/^Get started$/));
+log("keyboard: focused", await tabTo(/^Try without a wallet$/));
 await page.keyboard.press("Enter");
 await page.getByText("How much do you want to trade with?").waitFor();
 log("keyboard: focused", await tabTo(/^Hold to take/));

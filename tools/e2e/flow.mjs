@@ -35,11 +35,11 @@ const toast = (re, timeout = 90_000) => page.locator(".toast", { hasText: re }).
 try {
   await page.goto(URL, { waitUntil: "domcontentloaded" });
   log("opened /app");
-  await page.getByRole("button", { name: "Get started" }).waitFor();
+  await page.getByRole("button", { name: "Try without a wallet" }).waitFor();
   await page.locator(".balances .num").first().waitFor({ timeout: 30_000 });
   await pause(4000); // reads the intro
   await shot("1-intro");
-  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("button", { name: "Try without a wallet" }).click();
   log("intro done");
 
   await page.getByText("How much do you want to trade with?").waitFor();
