@@ -390,3 +390,4 @@ a.forkbadge:hover { background: var(--stake-2); }
 .copysig { font: 600 14px var(--body); border: 1.5px solid var(--stake); background: var(--surface); color: var(--stake); border-radius: 12px; padding: 0 14px; min-height: 44px; cursor: pointer; }
 .copysig:hover { background: var(--reward-soft); }
 @media (max-width: 520px) { .txlist li { grid-template-columns: 1fr; } .copysig { justify-self: start; } }
+.foot { margin-top: 0; }
