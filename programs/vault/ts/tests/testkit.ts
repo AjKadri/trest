@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 // Test environment: LiteSVM loaded with the real Phoenix, Ember and Jito stake pool programs and the
 // accounts they need, cloned from a mainnet fork (fixtures/mainnet-accounts.json.gz, see scripts/dump-fixtures.ts).
 // Everything here is test-only: token balances, the forged onboarding permission and the stake pool rate are
@@ -12,7 +13,7 @@ import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { SvmChain } from "../chain.ts";
 import * as V from "../client.ts";
 
-const here = new URL(".", import.meta.url).pathname;
+const here = fileURLToPath(new URL(".", import.meta.url));
 const FIXTURES = JSON.parse(gunzipSync(readFileSync(`${here}../fixtures/mainnet-accounts.json.gz`)).toString());
 const VAULT_SO = readFileSync(`${here}../../target/deploy/advance_vault.so`);
 export const PROGRAM_ID = new PublicKey("5ACzNshMjY5EAUC66kmAjtUuKgbh8rAs8vmk3neYmASq");
