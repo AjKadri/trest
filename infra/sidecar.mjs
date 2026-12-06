@@ -44,6 +44,29 @@ async function call(url, method, params, timeoutMs = 10_000) {
   return j.result;
 }
 
+// Every 5 minutes: keep the Jito stake pool account fresh on the fork. The pool only accepts DepositSol while its
+// last_update_epoch equals the current epoch. Mainnet's crank updates it each epoch; the fork's copy would go stale
+// at the first epoch boundary after a reset and the SOL deposit would fail until the next reset. We copy the mainnet
+// account only when mainnet's last_update_epoch is newer than the fork's (so it is rare: about once per epoch).
+const POOL = "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb", POOL_EPOCH_OFFSET = 274;
+let poolAt = 0, poolCopies = 0;
+async function refreshPool() {
+  if (Date.now() - poolAt < 300_000) return;
+  poolAt = Date.now();
+  try {
+    const [m, f] = await Promise.all([
+      call(UPSTREAM, "getAccountInfo", [POOL, { encoding: "base64", commitment: "confirmed" }]),
+      call(FORK, "getAccountInfo", [POOL, { encoding: "base64", commitment: "confirmed" }]),
+    ]);
+    if (!m?.value || !f?.value) return;
+    const md = Buffer.from(m.value.data[0], "base64"), fd = Buffer.from(f.value.data[0], "base64");
+    if (md.readBigUInt64LE(POOL_EPOCH_OFFSET) <= fd.readBigUInt64LE(POOL_EPOCH_OFFSET)) return;
+    await call(FORK, "surfnet_setAccount", [POOL, { lamports: m.value.lamports, owner: m.value.owner, executable: m.value.executable, data: md.toString("hex") }]);
+    poolCopies++;
+    console.log(`${new Date().toISOString()} stake pool refreshed on the fork: last_update_epoch ${fd.readBigUInt64LE(POOL_EPOCH_OFFSET)} -> ${md.readBigUInt64LE(POOL_EPOCH_OFFSET)} (copy ${poolCopies})`);
+  } catch (e) { console.log(`${new Date().toISOString()} pool refresh error ${scrub(e?.cause?.message ?? e).slice(0, 160)}`); }
+}
+
 // Once an hour: total staked SOL from Solana mainnet (for the landing page). Two upstream calls/hour.
 const STAKE_STATUS = `${process.env.STATE_DIR ?? "/var/lib/solana-hack"}/status/mainnet-stake.json`;
 let stakeAt = 0;
@@ -90,6 +113,7 @@ while (!stopping) {
     console.log(`${new Date().toISOString()} ERROR ${scrub(e?.cause?.message ?? e).slice(0, 200)}`);
   }
   refreshStake(); // not awaited: never delays the oracle copy
+  refreshPool();
   await new Promise((r) => setTimeout(r, Math.max(0, EVERY_MS - (Date.now() - t0))));
 }
 console.log(`${new Date().toISOString()} stopped after ${n} copies`);

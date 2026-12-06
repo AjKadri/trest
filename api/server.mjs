@@ -1,6 +1,6 @@
 // Public gateway for the fork. Listens on 127.0.0.1:API_PORT behind Caddy (HTTPS).
 //   GET  /health          fork, Phoenix, oracle, sidecar and pool status as JSON
-//   POST /api/provision   {pubkey} -> funds 25.5 SOL (25 to deposit + 0.5 for fees) + 20 JitoSOL on the fork (cheatcodes, localhost only)
+//   POST /api/provision   {pubkey} -> funds 101 SOL (100 to deposit + 1 for fees) + 80 JitoSOL on the fork (cheatcodes, localhost only)
 //   POST /api/onboard     {pubkey} -> FORK-ONLY: our onboarder key approves the vault's Phoenix account for this
 //                         wallet (on mainnet this is Phoenix's own onboarding). Signs only that one instruction.
 //   POST /  (any path)    JSON-RPC proxy to the fork, standard read/send methods only (no surfnet_* cheatcodes)
@@ -15,8 +15,8 @@ const PORT = Number(process.env.API_PORT ?? 8861);
 const FORK = `http://127.0.0.1:${process.env.FORK_PORT ?? 8899}`;
 const FORK_WS = `ws://127.0.0.1:${process.env.FORK_WS_PORT ?? 8900}`;
 const STATUS = `${process.env.STATE_DIR ?? "/var/lib/solana-hack"}/status`;
-const PROVISION_LAMPORTS = Number(process.env.PROVISION_SOL_LAMPORTS ?? 25_500_000_000);
-const PROVISION_JITOSOL = Number(process.env.PROVISION_JITOSOL ?? 20);
+const PROVISION_LAMPORTS = Number(process.env.PROVISION_SOL_LAMPORTS ?? 101_000_000_000);
+const PROVISION_JITOSOL = Number(process.env.PROVISION_JITOSOL ?? 80);
 const JITOSOL = "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn";
 const PHOENIX = "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih";
 const ORACLE_STALE_SEC = 30;
