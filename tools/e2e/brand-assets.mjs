@@ -9,6 +9,7 @@ for (const [name, size] of [["favicon-32.png", 32], ["favicon-48.png", 48], ["ap
   const p = await b.newPage({ viewport: { width: size, height: size } });
   await p.setContent(`<html><body style="margin:0;background:transparent">${svg.replace("<svg ", `<svg width="${size}" height="${size}" `)}</body></html>`);
   await p.screenshot({ path: `${root}site/public/${name}`, omitBackground: true });
+  if (name === "favicon-32.png" || name === "apple-touch-icon.png") await p.screenshot({ path: `${root}app/public/${name}`, omitBackground: true });
   await p.close();
 }
 const og = await b.newPage({ viewport: { width: 1200, height: 630 } });
