@@ -16,7 +16,7 @@ const cheat = async (method: string, params: unknown[]) => {
   const r: any = await (await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) })).json();
   if (r.error) throw new Error(`${method}: ${JSON.stringify(r.error)}`);
 };
-const cfg = { apyBps: Number(process.env.VAULT_APY_BPS ?? 480), feeBps: Number(process.env.VAULT_FEE_BPS ?? 300), capBps: 8000, maxAgeMs: 60_000 };
+const cfg = { apyBps: Number(process.env.VAULT_APY_BPS ?? 480), feeBps: Number(process.env.VAULT_FEE_BPS ?? 300), capBps: Number(process.env.VAULT_CAP_BPS ?? 6000), maxAgeMs: 60_000 };
 if (!(await chain.getAccount(a.config))) {
   const r = await chain.send("init_config", [initConfigIx(programId, admin.publicKey, cfg)], [admin]);
   if (!r.ok) throw new Error("init_config failed");
