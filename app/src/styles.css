@@ -228,3 +228,20 @@ footer { color: var(--ink-2); }
   .balances { padding: 10px 12px; gap: 10px 14px; }
 }
 .firstnotice { margin-top: 16px; }
+
+/* ===== fix pass: limits badge, countdown, notices ===== */
+button.netbadge { font: inherit; font-size: 12px; cursor: pointer; min-height: 32px; }
+.topbar button.netbadge:hover { background: var(--stake); outline: 1px solid var(--reward); }
+.balhead { flex-basis: 100%; display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: var(--stake); }
+.countdown { background: var(--reward-soft); color: var(--on-reward); border-radius: 999px; padding: 3px 11px; font-size: 13px; font-weight: 600; }
+.firstnotice p + p { margin-top: 6px; }
+.limitlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.limitlist li { font-size: 16px; line-height: 1.45; padding-left: 20px; position: relative; color: var(--ink); }
+.limitlist li::before { content: ""; position: absolute; left: 0; top: .55em; width: 8px; height: 8px; border-radius: 50%; background: var(--stake); }
+@media (max-width: 520px) {
+  .firstnotice { padding: 12px 14px; font-size: 14.5px; margin-top: 12px; }
+  .section h1 { font-size: 26px; }
+}
+.countdown { white-space: nowrap; }
+.balhead > span:first-child { flex: 1; }
+.toast :not(.t):not(a):not(button) { color: var(--on-stake-2); }

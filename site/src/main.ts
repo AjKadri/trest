@@ -18,16 +18,31 @@ document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
 const steps = [...document.querySelectorAll<HTMLElement>(".howstep")];
 const views = [...document.querySelectorAll<HTMLElement>(".hv")];
 let stopStep = () => {};
+const phone = window.matchMedia("(max-width: 768px)");
 const setStep = (n: string) => {
   stopStep(); stopStep = runStep(n);
   steps.forEach((s) => s.classList.toggle("on", s.dataset.step === n));
   views.forEach((v) => v.classList.toggle("on", v.dataset.hv === n));
 };
-setStep("1");
-const so = new IntersectionObserver((entries) => {
-  for (const e of entries) if (e.isIntersecting) setStep((e.target as HTMLElement).dataset.step!);
-}, { rootMargin: "-45% 0px -45% 0px" });
-steps.forEach((s) => so.observe(s));
+if (phone.matches) {
+  // Phones: no sticky panel. Each scene sits above its step and plays while it is on screen.
+  const stops = new Map<string, () => void>();
+  const vo = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      const el = e.target as HTMLElement, n = el.dataset.hv!;
+      if (e.isIntersecting && !stops.has(n)) { el.classList.add("on"); stops.set(n, runStep(n)); }
+      else if (!e.isIntersecting && stops.has(n)) { el.classList.remove("on"); stops.get(n)!(); stops.delete(n); }
+    }
+  }, { threshold: 0.35 });
+  views.forEach((v) => vo.observe(v));
+  steps.forEach((s) => s.classList.add("on"));
+} else {
+  setStep("1");
+  const so = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) setStep((e.target as HTMLElement).dataset.step!);
+  }, { rootMargin: "-45% 0px -45% 0px" });
+  steps.forEach((s) => so.observe(s));
+}
 
 // Count-ups: numbers animate from 0 when they scroll into view (final value at once under reduced motion).
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -77,10 +92,15 @@ fetch(`${API}/api/proof`).then((r) => r.json()).then((d) => {
   for (const t of txs) {
     const li = document.createElement("li");
     const a = document.createElement("a");
-    a.href = `/app/?tx=${encodeURIComponent(t.sig)}`;
+    a.href = `/app/?tx=${encodeURIComponent(t.sig)}`; // opens the in-app transaction view, read from our fork's RPC
     a.innerHTML = `<span>${t.label}</span><span class="sig">${t.sig.slice(0, 22)}…</span>`;
-    li.append(a); ul.append(li);
+    const copy = document.createElement("button");
+    copy.type = "button"; copy.className = "copysig"; copy.textContent = "Copy signature";
+    copy.addEventListener("click", () => navigator.clipboard?.writeText(t.sig).then(() => { copy.textContent = "Copied"; setTimeout(() => (copy.textContent = "Copy signature"), 1400); }));
+    li.append(a, copy); ul.append(li);
   }
+  const at = d.proof?.at ? new Date(d.proof.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) : null;
+  if (at) { const li = document.createElement("li"); li.className = "small"; li.textContent = `Run on today's fork at ${at} UTC, after the 00:00 UTC reset.`; ul.append(li); }
   for (const r of d.proof?.rejected ?? []) { const li = document.createElement("li"); li.className = "small"; li.textContent = `✓ ${r}`; ul.append(li); }
 }).catch(() => {
   document.getElementById("txs")!.innerHTML = `<li class="small">Network is down, back shortly. Today's transactions will show when it is back.</li>`;
@@ -97,13 +117,13 @@ function runStep(n: string): () => void {
     off.push(() => clearInterval(id));
   } else if (n === "2") {
     const el = document.getElementById("v2bal")!;
-    if (reduce) { el.textContent = "$38.00"; return () => {}; }
+    if (reduce) { el.textContent = "$40.00"; return () => {}; }
     let raf = 0;
     const cycle = () => {
       const t0 = performance.now(); el.textContent = "$0.00";
       const tick = (t: number) => {
         const k = Math.max(0, Math.min(1, (t - t0 - 2300) / 2600)), e = 1 - Math.pow(1 - k, 3);
-        el.textContent = "$" + (38 * e).toFixed(2);
+        el.textContent = "$" + (40 * e).toFixed(2);
         if (t - t0 < 7800) raf = requestAnimationFrame(tick);
       };
       raf = requestAnimationFrame(tick);

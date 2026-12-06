@@ -43,7 +43,7 @@
       <!-- 1. Hero -->
       <section class="hero wrap">
         <div class="hero-copy">
-          <p class="forkbadge"><i aria-hidden="true"></i>Live on a Solana mainnet fork · test funds only</p>
+          <a class="forkbadge" href="#limits"><i aria-hidden="true"></i>{{BADGE_LONG}}</a>
           <h1>Your SOL is working. Now it can trade too.</h1>
           <p class="lede">Trade with your staking rewards while your stake rests.</p>
           <div class="row">
@@ -72,11 +72,11 @@
             </div>
             <div class="hcard htrade">
               <span class="k">Trading balance · rewards advance</span>
-              <span class="v num" id="hbal" data-to="38">$38.00</span>
-              <span class="s">≈ 6.7 months of future rewards</span>
+              <span class="v num" id="hbal" data-to="{{MAYA_ADVANCE}}">${{MAYA_ADVANCE}}.00</span>
+              <span class="s">≈ {{MAYA_MONTHS}} months of future rewards</span>
             </div>
           </div>
-          <figcaption>Example with a synthetic user, Maya: 20 JitoSOL (≈ 26.30 SOL at the on-chain rate) and a $38 advance at the configured 4.8% expected APY.</figcaption>
+          <figcaption><b>{{D6}}</b> She holds {{MAYA_JITOSOL}} JitoSOL (≈ {{MAYA_SOL}} SOL at the on-chain rate) and takes a ${{MAYA_ADVANCE}} advance: about {{MAYA_MONTHS}} months of rewards at the configured {{MAYA_APY}} expected APY, SOL near ${{MAYA_SOLUSD}}, {{MAYA_FEE}} fee included.</figcaption>
         </figure>
       </section>
 
@@ -112,7 +112,7 @@
             <div class="hv hv2" data-hv="2">
               <span class="v2-cap">Future months of rewards</span>
               <span class="mb" style="--i:0;--h:38px"></span><span class="mb" style="--i:1;--h:44px"></span><span class="mb" style="--i:2;--h:40px"></span><span class="mb" style="--i:3;--h:46px"></span><span class="mb" style="--i:4;--h:42px"></span><span class="mb" style="--i:5;--h:45px"></span><span class="mb" style="--i:6;--h:30px"></span>
-              <div class="v2-bal"><span class="k">Trading balance</span><span class="num" id="v2bal">$38.00</span></div>
+              <div class="v2-bal"><span class="k">Trading balance</span><span class="num" id="v2bal">${{MAYA_ADVANCE}}.00</span></div>
             </div>
             <div class="hv hv3" data-hv="3">
               <div class="v3-stake"><span class="k">Your stake</span><span class="num">26.30 SOL</span><span class="k">untouched</span></div>
@@ -130,7 +130,7 @@
           </div>
           <ol class="howsteps">
             <li class="howstep" data-step="1"><span class="n num">01</span><h3>Deposit SOL or JitoSOL</h3><p>Your stake goes into the vault and keeps earning staking rewards. SOL is staked into JitoSOL in the same flow.</p></li>
-            <li class="howstep" data-step="2"><span class="n num">02</span><h3>Take an advance on your future rewards</h3><p>Choose a dollar amount, capped at 80% of a year of expected rewards. You see how many months of rewards it uses and when it should be repaid.</p></li>
+            <li class="howstep" data-step="2"><span class="n num">02</span><h3>Take an advance on your future rewards</h3><p>Choose a dollar amount, capped at 80% of a year of expected rewards. You see how many months of rewards it uses and when it should be repaid. Example: {{D6}} A ${{MAYA_ADVANCE}} advance uses about {{MAYA_MONTHS}} months of her rewards.</p></li>
             <li class="howstep" data-step="3"><span class="n num">03</span><h3>Trade on Phoenix. Your stake rests.</h3><p>Go long or short on SOL with the advance. Profits are yours to withdraw. Rewards repay the advance; then your stake comes back in full.</p></li>
           </ol>
         </div>
@@ -167,7 +167,7 @@
           <div class="counts">
             <div><p class="count num" data-count="11">11</p><p class="small">integration tests passing against the real Phoenix, Jito and Ember programs (accounts cloned from mainnet)</p></div>
             <div><p class="count num" data-count="3">3</p><p class="small">unit tests of the advance, cap and settlement math</p></div>
-            <div><p class="count num" data-count="0">0</p><p class="small">tests failing, and no transaction above Solana's size limit</p></div>
+            <div><p class="count num"><span data-count="0">0</span> <span class="unit">SOL</span></p><p class="small">of stake lost after a total loss of the advance (test 2: stake-pool growth is simulated in the test)</p></div>
           </div>
           <p class="lede">Total-loss test: after 17 losing trades left <span class="num">$0.44</span> of a <span class="num">$40</span> advance, settling still returned the full <span class="num">26.30</span> SOL deposit value plus leftover rewards, and the pool received exactly its repayment target.</p>
           <div class="txlist">
@@ -200,6 +200,7 @@ console.log(q.jitosolToUser, q.usdcToPool, q.price);</code></pre>
       <section id="faq" class="faqband"><div class="wrap faq">
         <p class="eyebrow">FAQ &amp; limitations</p>
         <h2>Straight answers.</h2>
+        <div id="limits" class="limits"><h3>Limits, one line each</h3><ul><li>{{D1}}</li><li>{{D2}}</li><li>{{D3}}</li><li>{{D4}}</li><li>{{D10}}</li></ul></div>
         <details><summary>Is this live on mainnet?</summary><p>Not yet. Trest runs on a fork of Solana mainnet with test funds. The real Phoenix and Jito programs run on it, with prices copied from mainnet. The fork resets daily at 00:00 UTC, so test wallets and advances start fresh each day.</p></details>
         <details><summary>Why a fork?</summary><p>It runs the same programs and market data as mainnet, so every rule is exercised for real, without anyone risking real money while Trest is being built.</p></details>
         <details><summary>Where does the trading liquidity come from?</summary><p>On the fork, from a demo market maker that quotes around the live mainnet price. On mainnet, liquidity comes from Phoenix's own market makers.</p></details>
@@ -227,7 +228,8 @@ console.log(q.jitosolToUser, q.usdcToPool, q.price);</code></pre>
           <a href="#source" data-soon>GitHub</a>
           <a href="#video" data-soon>Video</a>
         </nav>
-        <p class="small">Built for the Solana Perps and Prediction Markets Hackathon. Mainnet fork · test funds · resets daily 00:00 UTC.</p>
+        <p class="small">Built for the Solana Perps and Prediction Markets Hackathon.</p>
+        <a class="forkbadge foot-badge" href="#limits"><i aria-hidden="true"></i>{{BADGE_SHORT}}</a>
       </div>
     </footer>
     <script type="module" src="/src/main.ts"></script>

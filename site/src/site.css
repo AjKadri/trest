@@ -357,3 +357,36 @@ h2 { font-size: clamp(30px, 4.6vw, 54px); line-height: 1.02; letter-spacing: -0.
 }
 .faqband h2 { margin-bottom: 26px; }
 @media (max-width: 520px) { .hv3 { grid-template-columns: 31% 1fr; } .hv3 .v3-stake .num { font-size: 15px; } .hv3 .v3-pnl { font-size: 19px; } .hv3 .tag.long { font-size: 10.5px; padding: 3px 7px; } }
+
+/* ============ Fix pass: badge as link, limits block, mobile How it works ============ */
+a.forkbadge { text-decoration: none; border-radius: 18px; line-height: 1.3; }
+a.forkbadge:hover { background: var(--stake-2); }
+.foot-badge { grid-column: 1 / -1; justify-self: start; }
+.limits { border: 2px solid var(--reward); border-radius: 18px; padding: 20px 22px; margin-bottom: 36px; background: var(--stake-2); }
+.limits h3 { font-family: var(--display); font-weight: 800; font-size: 22px; color: var(--on-stake); margin-bottom: 10px; }
+.limits ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.limits li { color: var(--on-stake); font-size: 17px; line-height: 1.4; padding-left: 22px; position: relative; }
+.limits li::before { content: ""; position: absolute; left: 0; top: .55em; width: 9px; height: 9px; border-radius: 50%; background: var(--reward); }
+.faqband .limits + details { border-top: 1px solid var(--stake-2); }
+
+@media (max-width: 768px) {
+  /* no sticky panel: each step is scene, then number, then text; scenes and steps share one column */
+  .howgrid { display: grid; grid-template-columns: 1fr; gap: 0; margin-top: 28px; }
+  .howvisual, .howsteps { display: contents; }
+  .hv { position: relative; inset: auto; opacity: 1; transform: none; height: 250px; border-radius: 22px; background: var(--stake); color: var(--on-stake); overflow: hidden; transition: none; margin-top: 8px; }
+  .hv[data-hv="1"] { order: 1; } .howstep[data-step="1"] { order: 2; }
+  .hv[data-hv="2"] { order: 3; } .howstep[data-step="2"] { order: 4; }
+  .hv[data-hv="3"] { order: 5; } .howstep[data-step="3"] { order: 6; }
+  .howstep { min-height: 0; border-top: 0; padding: 16px 0 34px; justify-content: flex-start; }
+  .howstep:not(.on) h3, .howstep:not(.on) p, .howstep:not(.on) .n { color: inherit; }
+  .howstep .n { color: var(--stake); }
+  .howstep p { color: var(--ink-2); }
+  .howstep h3 { color: var(--ink); }
+}
+@media (max-width: 768px) {
+  .howstep:not(.on) h3 { color: var(--ink); } .howstep:not(.on) p { color: var(--ink-2); } .howstep:not(.on) .n { color: var(--stake); }
+}
+.txlist li { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: stretch; }
+.copysig { font: 600 14px var(--body); border: 1.5px solid var(--stake); background: var(--surface); color: var(--stake); border-radius: 12px; padding: 0 14px; min-height: 44px; cursor: pointer; }
+.copysig:hover { background: var(--reward-soft); }
+@media (max-width: 520px) { .txlist li { grid-template-columns: 1fr; } .copysig { justify-self: start; } }

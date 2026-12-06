@@ -5,6 +5,7 @@ import {
   readState, saveWallet, settleReady, solValue, stakeSolIxs, term, advanceCap, target, RPC_URL, API_URL, NETWORK_DOWN, type State, type Wallet,
 } from "./lib.ts";
 import { HoldButton } from "./Hold.tsx";
+import { COPY, LIMITS_FULL } from "./copy.ts";
 import { CopyBtn, Intro, Projection, StakeFlow, TxView } from "./parts.tsx";
 
 type Toast = { id: number; text: string; status: "pending" | "ok" | "fail"; sig?: string | null; detail?: string };
@@ -46,6 +47,21 @@ export default function App() {
   }, [wallet, programId]);
   useEffect(() => { refreshHealth(); const t = setInterval(refreshHealth, netFails > 0 ? 5_000 : 10_000); return () => clearInterval(t); }, [refreshHealth, netFails > 0]); // eslint-disable-line
   useEffect(() => { refresh(); const t = setInterval(refresh, 3_000); return () => clearInterval(t); }, [refresh]);
+  // Countdown to the daily reset (00:00 UTC), measured on the server's clock (/health.checkedAt).
+  const clockOff = useRef(0);
+  useEffect(() => { if (health?.checkedAt) clockOff.current = Date.parse(health.checkedAt) - Date.now(); }, [health?.checkedAt]);
+  const [resetMs, setResetMs] = useState<number | null>(null);
+  useEffect(() => {
+    const f = () => { const n = Date.now() + clockOff.current, d = new Date(n); setResetMs(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) - n); };
+    f(); const t = setInterval(f, 15_000); return () => clearInterval(t);
+  }, []);
+  const resetWarned = useRef(false);
+  useEffect(() => {
+    if (resetMs !== null && resetMs <= 30 * 60_000 && !resetWarned.current && wallet && !intro) {
+      resetWarned.current = true;
+      toast({ text: `The fork resets in ${Math.max(1, Math.round(resetMs / 60_000))} min (00:00 UTC). Positions and balances will start fresh; you can start again after.`, status: "pending" });
+    }
+  }); // eslint-disable-line
   const forkStarted = health?.fork?.startedAt ? Date.parse(health.fork.startedAt) : 0;
   useEffect(() => { if (wallet?.provisioned && forkStarted > Date.parse(wallet.createdAt)) setResetSeen(true); }, [forkStarted, wallet]);
 
@@ -80,7 +96,7 @@ export default function App() {
     finally { setBusy(null); await refresh(); }
   };
 
-  if (resetSeen) return <Shell wallet={null} st={null} onStartOver={startOver}><ResetScreen onStart={startOver} /></Shell>;
+  if (resetSeen) return <Shell wallet={null} st={null} onStartOver={startOver} resetMs={resetMs}><ResetScreen onStart={startOver} /></Shell>;
   // Paused: trading check failing, fork down, or no demo liquidity near the price.
   // Down: the gateway can't be reached (after 2 failures, or the first one if nothing has loaded yet).
   const netDown = netFails >= 2 || (netFails >= 1 && !health);
@@ -89,7 +105,7 @@ export default function App() {
   const idle = !v || v.status === V.ST.IDLE;
 
   return (
-    <Shell wallet={wallet} st={st} onStartOver={startOver}>
+    <Shell wallet={wallet} st={st} onStartOver={startOver} resetMs={resetMs}>
       {netDown && st && <div className="note err" role="alert" style={{ marginTop: 16 }}>Network is down, back shortly. Trading and confirmations are paused; your test wallet is safe in this browser. Retrying every few seconds.</div>}
       {error && error.kind !== "network" && <div className={`note ${error.kind === "rate" || error.kind === "paused" ? "paused" : "err"}`} role="alert" style={{ marginTop: 16 }}>{error.message} <button className="btn btn-tertiary" onClick={() => setError(null)}>Dismiss</button></div>}
       {exitResult && <ExitDone r={exitResult} onView={setTxView} onClose={() => setExitResult(null)} />}
@@ -216,19 +232,33 @@ export default function App() {
 const growthOf = (st: State) => { const x = solValue(st.vault!.jitosol, st.rate!) - st.vault!.depositValue; return x > 0n ? x : 0n; };
 
 // ------------------------------------------------------------------ frame
-function Shell({ wallet, st, onStartOver, children }: { wallet: Wallet | null; st: State | null; onStartOver: () => void; children: React.ReactNode }) {
+const fmtLeft = (ms: number) => { const m = Math.max(0, Math.floor(ms / 60_000)); return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m` : `${m}m`; };
+function LimitsModal({ onClose }: { onClose: () => void }) {
+  useEffect(() => { const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", esc); return () => window.removeEventListener("keydown", esc); }, [onClose]);
+  return (
+    <div className="modal-back" role="presentation" onClick={onClose}>
+      <div className="modal stack" role="dialog" aria-modal="true" aria-labelledby="limh" onClick={(e) => e.stopPropagation()}>
+        <div className="row"><h2 id="limh">What this is</h2><span className="spacer" /><button className="btn btn-tertiary" onClick={onClose} autoFocus>Close</button></div>
+        <ul className="limitlist">{LIMITS_FULL.map((t) => <li key={t}>{t}</li>)}</ul>
+      </div>
+    </div>
+  );
+}
+function Shell({ wallet, st, onStartOver, resetMs, children }: { wallet: Wallet | null; st: State | null; onStartOver: () => void; resetMs: number | null; children: React.ReactNode }) {
   const [showKey, setShowKey] = useState(false);
+  const [showLimits, setShowLimits] = useState(false);
   const pk = wallet?.kp.publicKey.toBase58();
   return (
     <div className="shell">
       <header className="topbar">
         <a className="wordmark" href="/app/" aria-label="Trest home">Trest<i>.</i></a>
-        <span className="netbadge">Mainnet fork · test funds · resets daily 00:00 UTC</span>
+        <button type="button" className="netbadge" onClick={() => setShowLimits(true)} aria-haspopup="dialog">{COPY.BADGE_APP} <span aria-hidden="true">ⓘ</span><span className="sr-only"> (tap for the limits)</span></button>
         <span className="spacer" />
         {pk && <span className="chip" title={pk}><span aria-label="Test wallet address">{pk.slice(0, 4)}…{pk.slice(-4)}</span><CopyBtn text={pk} /></span>}
       </header>
       {wallet && (
-        <div className="balances" aria-label="Test wallet balances">
+        <div className="balances" aria-label="Fork balances (test funds)">
+          <div className="balhead"><span>Fork balances · test funds</span><span className="spacer" />{resetMs !== null && <span className="countdown" aria-live="off">Fork resets in <b className="num">{fmtLeft(resetMs)}</b></span>}</div>
           {/* Same structure while loading, so the row keeps its height (no layout shift). */}
           <span><b className={`num${st ? "" : " sk"}`}>{st ? fmtSol(st.sol, 3) : "00.000"}</b> SOL</span>
           <span><b className={`num${st ? "" : " sk"}`}>{st ? fmtSol(st.jitosol, 3) : "00.000"}</b> JitoSOL</span>
@@ -239,6 +269,7 @@ function Shell({ wallet, st, onStartOver, children }: { wallet: Wallet | null; s
         </div>
       )}
       {showKey && wallet && <div className="note" style={{ marginTop: 8 }}>Test wallet secret key (base58, test funds only): <code style={{ wordBreak: "break-all" }}>{exportKey(wallet)}</code> <CopyBtn text={exportKey(wallet)} /></div>}
+      {showLimits && <LimitsModal onClose={() => setShowLimits(false)} />}
       <main>{children}</main>
       <footer>Test wallet on a mainnet fork. Test funds only. Real Phoenix and Jito programs; prices from mainnet.</footer>
     </div>
@@ -370,6 +401,7 @@ function TradeScreen({ st, busy, paused, onTrade }: { st: State; busy: string | 
             {sizeProblem && <p className="problem">{sizeProblem}</p>}
             <HoldButton label={`Hold to ${side === "buy" ? "go long" : "go short"} ${size} SOL`} busy={!!busy} disabled={paused || !active || !!sizeProblem} onConfirm={() => onTrade(side, sz.toFixed(2))}
               worst={<>Worst case: this trade can lose up to your <span className="num">{fmtUsd(coll)}</span> trading balance. Your <span className="num">{fmtSol(v.depositValue, 2)}</span> SOL stake comes back in full when the term ends.</>} />
+            <p className="small">{COPY.D4}</p>
           </>
         )}
       </section>
@@ -436,7 +468,7 @@ function StatusScreen({ st, busy, paused, payer, onWithdraw, onSettle, onExit }:
                 <p className="worst">You'll receive at least <span className="num">{fmtSol(minBack, 6)}</span> JitoSOL. If the price moves against you before it lands, the exit is refused and nothing changes.</p>
                 {!flat && <p className="problem">Close your position first.</p>}
                 <HoldButton danger label="Hold to exit early" busy={!!busy} disabled={!flat || paused} onConfirm={() => { setOpen(false); onExit(q); }}
-                  worst={<>You give up the advance. At least <span className="num">{fmtSol(minBack, 6)}</span> of your <span className="num">{fmtSol(v.jitosol, 4)}</span> JitoSOL comes back now.</>} />
+                  worst={<>You give up the advance. At least <span className="num">{fmtSol(minBack, 6)}</span> of your <span className="num">{fmtSol(v.jitosol, 4)}</span> JitoSOL comes back now. {COPY.D9}</>} />
                 <button className="btn btn-tertiary" onClick={() => setOpen(false)}>Keep my advance</button>
               </>
             )}
@@ -464,7 +496,7 @@ function ResetScreen({ onStart }: { onStart: () => void }) {
     <section className="section stack">
       <p className="eyebrow">Daily reset</p>
       <h1>The demo network resets daily at 00:00 UTC.</h1>
-      <p className="lede">Your test wallet and its advance were on the previous fork. Start again with a fresh test wallet, funded in seconds.</p>
+      <p className="lede">{COPY.D3} Your test wallet and its advance were on the previous fork: start again with a fresh one, funded in seconds.</p>
       <div><button className="btn btn-primary" onClick={onStart} autoFocus>Start again</button></div>
     </section>
   );

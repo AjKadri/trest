@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { COPY } from "./copy.ts";
+import { useEffect, useRef, useState } from "react";
 import { api, chain, fmtDate, fmtSol, fmtUsd, RPC_URL, V } from "./lib.ts";
 
 // ------------------------------------------------------------------ stake flow (signature animation)
@@ -20,20 +21,21 @@ export function StakeFlow({ stakeSol, tradeUsd, caption }: { stakeSol: bigint; t
 export function TxView({ sig, onClose }: { sig: string; onClose: () => void }) {
   const [tx, setTx] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
+  const closeRef = useRef(onClose); closeRef.current = onClose; // the parent re-renders often; keep the retry counter across renders
   useEffect(() => {
-    let alive = true;
+    let alive = true, tries = 0;
     const load = async () => {
       try {
         const r = await fetch(`${RPC_URL}/`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: [sig, { encoding: "json", maxSupportedTransactionVersion: 0, commitment: "confirmed" }] }) }).then((x) => x.json());
         if (!alive) return;
-        if (r.result) setTx(r.result); else setTimeout(load, 1500);
+        if (r.result) setTx(r.result); else if (++tries >= 6) setErr("Not found. This transaction is probably from before the last daily reset: the fork starts fresh at 00:00 UTC, so older transactions are gone."); else setTimeout(load, 1500);
       } catch (e: any) { if (alive) setErr("Couldn't load this transaction from the fork."); }
     };
     load();
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
     window.addEventListener("keydown", esc);
     return () => { alive = false; window.removeEventListener("keydown", esc); };
-  }, [sig, onClose]);
+  }, [sig]);
   const logs: string[] = tx?.meta?.logMessages ?? [];
   const key = logs.filter((l) => /^Program log: /.test(l) && !/^Program log: (Instruction:|CreateIdempotent|Phoenix Eternal: (Log|Emit))/.test(l)).map((l) => l.replace(/^Program log: /, ""));
   const ok = tx && !tx.meta?.err;
@@ -72,7 +74,7 @@ export function Projection({ depositValue, target, grown }: { depositValue: bigi
   const when = (apy: number) => { const perDay = (Number(depositValue) * apy) / 100 / 365; const days = perDay > 0 ? Number(remaining) / perDay : Infinity; return { days, date: new Date(Date.now() + days * 86_400_000) }; };
   return (
     <div className="stack">
-      <p className="eyebrow">Projection from real mainnet rates</p>
+      <p className="eyebrow">{COPY.D7}</p>
       <h2>When would this advance be repaid?</h2>
       <p className="lede">Using JitoSOL's actual staking yield over the last 12 months. A projection, not a promise: nothing on chain changes.</p>
       {err ? <div className="note">The rate history is unavailable right now. Try again later.</div> : !d ? <div className="sk" style={{ height: 160 }} /> : (
@@ -117,7 +119,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
   return (
     <section className="section">
       <h1>Trade with your staking rewards. Your stake rests.</h1>
-      <p className="firstnotice"><b>This runs on a copy of Solana mainnet</b> with real Phoenix and Jito programs and live prices. Funds are test funds, and the network resets daily at 00:00 UTC.</p>
+      <div className="firstnotice" role="note"><p><b>{COPY.D1}</b></p><p>{COPY.D2}</p><p>{COPY.D3}</p></div>
       <div className="row" style={{ marginTop: 16 }}>
         <button className="btn btn-primary btn-block" onClick={onDone}>Try without a wallet</button>
       </div>
