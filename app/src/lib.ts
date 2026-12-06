@@ -116,12 +116,29 @@ export function target(advance: bigint, price: bigint, feeBps: number) {
   const ceil = (a: bigint, b: bigint) => (a + b - 1n) / b;
   return ceil(ceil(advance * 1_000_000_000n, price) * BigInt(10_000 + feeBps), 10_000n);
 }
-/** Months of expected rewards the repayment target equals, and the estimated end date. */
+/**
+ * Term estimate with a falling reward rate (not a flat APY). Staking rewards follow Solana's inflation, which falls every
+ * year. Assumption (conservative): the yearly cut is 30% (SGP-0002, https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0550-double-disinflation.md)
+ * from today, until inflation reaches its 1.5% floor; yield scales with inflation. Inflation now 3.524% (getInflationRate,
+ * epoch 1107, 6 Dec 2026). Rewards compound each epoch. Returns months and the end date; display to the month only.
+ */
+const INFLATION_NOW = 0.03524, INFLATION_FLOOR = 0.015, YEARLY_CUT = 0.3;
+export function termModel(depositValue: bigint, remaining: bigint, apy0: number) {
+  const floor = apy0 * (INFLATION_FLOOR / INFLATION_NOW);
+  const apyAt = (t: number) => Math.max(floor, apy0 * Math.pow(1 - YEARLY_CUT, t));
+  const growth = (years: number) => { // SOL of growth after `years`, compounding
+    const n = 600, h = years / n; let s = 0;
+    for (let i = 0; i < n; i++) s += Math.log(1 + apyAt((i + 0.5) * h)) * h;
+    return Number(depositValue) * (Math.exp(s) - 1);
+  };
+  const need = Number(remaining);
+  let years = 0;
+  if (need > 0) { let lo = 0, hi = 40; for (let i = 0; i < 50; i++) { const mid = (lo + hi) / 2; if (growth(mid) < need) lo = mid; else hi = mid; } years = hi; }
+  return { months: years * 12, end: new Date(Date.now() + years * 365.25 * 86_400_000) };
+}
+/** Estimate for an advance: months of rewards the repayment target equals, and the estimated end month. */
 export function term(depositValue: bigint, tgt: bigint, apyBps: number, alreadyGrown = 0n) {
-  const perDay = (Number(depositValue) * apyBps) / 10_000 / 365;
-  const months = Number(tgt) / (perDay * 365 / 12);
-  const daysLeft = Math.max(0, Number(tgt - alreadyGrown) / perDay);
-  return { months, end: new Date(Date.now() + daysLeft * 86_400_000), daysLeft };
+  return termModel(depositValue, tgt > alreadyGrown ? tgt - alreadyGrown : 0n, apyBps / 10_000);
 }
 export function settleReady(v: NonNullable<State["vault"]>, r: { tl: bigint; supply: bigint }) {
   const pool = (v.target * r.supply + r.tl - 1n) / r.tl;
@@ -130,7 +147,7 @@ export function settleReady(v: NonNullable<State["vault"]>, r: { tl: bigint; sup
 }
 export const fmtUsd = (micro: bigint | number, dp = 2) => `$${(Number(micro) / 1e6).toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp })}`;
 export const fmtSol = (lamports: bigint | number, dp = 4) => (Number(lamports) / 1e9).toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp });
-export const fmtDate = (d: Date) => d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+export const fmtMonth = (d: Date) => d.toLocaleDateString(undefined, { year: "numeric", month: "long" }); // month-level only: rewards land once per epoch
 
 // ------------------------------------------------------------------ SOL -> JitoSOL (Jito stake pool, same flow)
 export async function stakeSolIxs(user: PublicKey, lamports: bigint) {
