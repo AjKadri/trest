@@ -51,7 +51,7 @@
             <a class="btn btn-primary" href="/app/">Open app <span aria-hidden="true">→</span></a>
             <a class="btn btn-secondary" href="#source" data-soon>GitHub</a>
           </div>
-          <p class="proofline"><span class="num" data-count="11">11</span> integration tests pass against the real Phoenix, Jito and Ember programs. <a href="#proof">See the proof</a></p>
+          <p class="proofline"><span class="num" data-count="12">12</span> integration tests pass against the real Phoenix, Jito and Ember programs. <a href="#proof">See the proof</a></p>
         </div>
         <figure class="hero-visual" aria-label="Your stake stays still and keeps earning; its future rewards flow into a trading balance.">
           <div class="hflow">
@@ -116,7 +116,7 @@
               <div class="v2-bal"><span class="k">Trading balance</span><span class="num" id="v2bal">${{MAYA_ADVANCE}}.00</span></div>
             </div>
             <div class="hv hv3" data-hv="3">
-              <div class="v3-stake"><span class="k">Your stake</span><span class="num">{{MAYA_JITOSOL}} JitoSOL</span><span class="k">untouched</span></div>
+              <div class="v3-stake"><span class="k">Your stake</span><span class="num">{{MAYA_JITOSOL}} JitoSOL</span><span class="k">not traded</span></div>
               <div class="v3-chart">
                 <div class="v3-head"><span class="tag long">Long · 0.10 SOL</span><span class="num v3-pnl" id="v3pnl">+$0.00</span></div>
                 <svg viewBox="0 0 300 150" preserveAspectRatio="none" focusable="false">
@@ -148,10 +148,10 @@
 
       <!-- 5. Features bento -->
       <section class="wrap bento-sec">
-        <p class="eyebrow">What's guaranteed, and how</p>
+        <p class="eyebrow">What's enforced, and how</p>
         <h2>Rules enforced on chain, not promised in a terms page.</h2>
         <div class="bento">
-          <article class="tile t-wide reveal"><h3>Rewards repay the advance, not your stake, if you stay to the end</h3><p>Settlement only happens once your share is still worth at least what you deposited. A test drives the trading balance to zero and still gets the full deposit value back.</p></article>
+          <article class="tile t-wide reveal"><h3>Your stake can't be liquidated by your trades</h3><p>Trades only use the advance. Rewards repay it if you stay to the end, and settlement only happens once your share is still worth at least what you deposited. A test drives the trading balance to about zero and still gets the full deposit value back.</p></article>
           <article class="tile reveal"><h3>The advance can be traded, never withdrawn</h3><p>Your wallet is only a trading delegate on a vault-owned Phoenix account. Phoenix itself rejects a delegate's withdrawal.</p></article>
           <article class="tile reveal"><h3>Profits are yours</h3><p>When your position is closed, anything above the advance can be withdrawn to your wallet.</p></article>
           <article class="tile reveal"><h3>Binding exit quote</h3><p>Leaving early shows the exact amount back. You lock a minimum; if the price moves against you, the exit is refused and nothing changes.</p></article>
@@ -166,7 +166,7 @@
           <p class="eyebrow">Proof</p>
           <h2>Checked against the real programs.</h2>
           <div class="counts">
-            <div><p class="count num" data-count="11">11</p><p class="small">integration tests passing against the real Phoenix, Jito and Ember programs (accounts cloned from mainnet)</p></div>
+            <div><p class="count num" data-count="12">12</p><p class="small">integration tests passing against the real Phoenix, Jito and Ember programs (accounts cloned from mainnet)</p></div>
             <div><p class="count num" data-count="3">3</p><p class="small">unit tests of the advance, cap and settlement math</p></div>
             <div><p class="count num"><span data-count="0">0</span> <span class="unit">SOL</span></p><p class="small">of stake lost after a total loss of the advance (test 2: stake-pool growth is simulated in the test)</p></div>
           </div>
