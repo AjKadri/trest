@@ -44,10 +44,11 @@ async function call(url, method, params, timeoutMs = 10_000) {
   return j.result;
 }
 
-// Every 5 minutes: keep the Jito stake pool account fresh on the fork. The pool only accepts DepositSol while its
-// last_update_epoch equals the current epoch. Mainnet's crank updates it each epoch; the fork's copy would go stale
-// at the first epoch boundary after a reset and the SOL deposit would fail until the next reset. We copy the mainnet
-// account only when mainnet's last_update_epoch is newer than the fork's (so it is rare: about once per epoch).
+// Every 5 minutes: keep the Jito stake pool account on the fork in step with mainnet. The vault values deposits and
+// measures reward growth from this account's rate (total_lamports / pool_token_supply, read by stake_rate). Without a
+// refresh, the fork would keep the rate it cloned at boot all day; with it, JitoSOL's rate on the fork follows mainnet's
+// once per epoch (as the app and docs say). We copy the mainnet account only when mainnet's last_update_epoch is newer
+// than the fork's, so it happens about once per epoch.
 const POOL = "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb", POOL_EPOCH_OFFSET = 274;
 let poolAt = 0, poolCopies = 0;
 async function refreshPool() {
