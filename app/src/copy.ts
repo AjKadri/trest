@@ -26,7 +26,7 @@ export const COPY = {
   TRADE_FEE_HINT: "Phoenix charges a 3.5 bps taker fee (about {fee} on this order) and hourly funding. Both come out of your trading balance.",
   EXIT_RECEIVE: "You receive JitoSOL, not SOL. To turn it into SOL, sell it on an exchange (instant, market price) or unstake with Jito (0.1% fee, up to about 2 days).",
 
-  MAYA: { sol: "100", advance: 150, apy: "4.8%", fee: "3%", solUsd: 61, months: "about 7", cap: "about $172 at SOL ≈ $61; it moves with the SOL price" },
+  MAYA: { sol: "100", advance: 150, apy: "4.8%", fee: "3%", solUsd: 61, months: "about 7", cap: "about $172 at SOL ≈ $61" },
   CONFIRM: {
     balance: "Trading balance",
     maxLoss: "Max loss", maxLossOf: "of future rewards",
@@ -48,7 +48,7 @@ export const COPY = {
     numbersMargin: "The app keeps a 2% margin under the cap so a price move can't push your advance over it before it lands.",
     numbersFee: "The fee is 3% of the advance. It is repaid from rewards, together with the advance.",
     numbersModel: "The end date is an estimate. It assumes staking rewards fall at the faster pace Solana's validators voted for in August 2026, which isn't active yet. It is shown to the month.",
-    numbersMaya: "Example: Maya deposits 100 SOL and takes a $150 advance. At SOL near $61 and a 4.8% reward rate, that is about 7 months of her rewards, within her cap (about $172 at today's price).",
+    numbersMaya: "Example: Maya deposits 100 SOL and takes a $150 advance. At SOL near $61 and a 4.8% reward rate, that is about 7 months of her rewards, within her cap (about $172 at that price).",
     getbackJito: "You get JitoSOL, not SOL. It keeps earning for as long as you hold it.",
     feesTrest: "Trest charges 3% of the advance. Trading on Phoenix has its own trading fees and funding payments, which come out of your trading balance.",
     feesPool: "The staking pool's 4% rewards fee and the validators' commission are already inside JitoSOL's rate. You don't pay them separately.",
