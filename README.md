@@ -15,7 +15,7 @@ Trest runs on a fork of Solana mainnet with the real Phoenix and Jito programs a
 1. Open https://trest-finance.vercel.app and click **Open app**.
 2. Click **Try without a wallet**. A test wallet is made in your browser and funded automatically.
 3. Keep the default deposit of **100 SOL**. It is staked into JitoSOL in the same flow.
-4. Keep the default advance of **$150** (the cap for 100 SOL is $175) and press and hold **Hold to take $150.00 advance**.
+4. Keep the default advance of **$150** (cap about $172 at SOL ≈ $61; it moves with the SOL price) and press and hold **Hold to take $150.00 advance**.
 5. On the trade screen, keep **Long, 2 SOL** and press and hold **Hold to go long 2 SOL**.
 
 Measured on production: a trade is open about 30 s after opening the app (median of three runs at 1280 px: 30.5 s). From there you can close the trade, withdraw any profit, and see the repayment meter and an exact early-exit quote.

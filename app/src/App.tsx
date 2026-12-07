@@ -318,7 +318,7 @@ function DepositAdvance({ st, busy, paused, onConfirm }: { st: State; busy: stri
   const depositValue = solValue(jitoEquiv, rate);
   const cap = st.price > 0n ? (advanceCap(depositValue, cfg, st.price) * 98n) / 100n : 0n; // 2% margin for price moves before the tx lands
   const [adv, setAdv] = useState<number | null>(null);
-  // Default advance: $150, the same as Maya on the landing page (the cap at 100 SOL is $175); 90% of the cap if the cap is lower.
+  // Default advance: $150, the same as Maya on the landing page (the cap at 100 SOL is about $172 after the 2% margin); 90% of the cap if the cap is lower.
   useEffect(() => { if (adv === null && cap > 0n) setAdv(Math.min(150, Math.round((Number(cap) * 0.9) / 1e6))); }, [cap, adv]);
   const advance = BigInt(Math.round(Math.min(adv ?? 0, Number(cap) / 1e6) * 1e6));
   const tgt = advance > 0n && st.price > 0n ? target(advance, st.price, cfg.feeBps) : 0n;
