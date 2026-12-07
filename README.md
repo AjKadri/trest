@@ -22,6 +22,8 @@ Measured on production: a trade is open about 30 s after opening the app (median
 
 ## How it works
 
+**Your stake can't be liquidated by your trades.** Trades only use the advance.
+
 1. You deposit JitoSOL. It goes into the Trest vault, where rewards repay your advance.
 2. You choose an advance in dollars. The pool pays it into a trading account on Phoenix. You can trade it. You can't withdraw it.
 3. You trade SOL long or short. Profit above the advance is yours to withdraw. A loss never goes past the advance.
@@ -39,9 +41,17 @@ Before you confirm the advance, the app shows one summary:
 
 The one mechanism, in depth: the deposit's SOL value is fixed when the advance opens (`programs/vault/src/lib.rs:458`). The repayment target is the advance's SOL value at that moment plus the 3% fee (`repayment_target`, `lib.rs:345`). Only growth in the JitoSOL rate pays it. Settlement gives the pool its target in JitoSOL and refuses to run if the JitoSOL left for you would be worth less than your deposit (`settle_split`, `lib.rs:353-359`). If you leave early, the trading balance repays the pool first and only the unpaid part comes from your deposit, at a price you see and lock before confirming (`exit`, `lib.rs:604`; `exit_quote`, `lib.rs:636`). The advance is capped at 60% of 12 months of expected rewards (`advance_cap`, `lib.rs:339`).
 
+## Who funds the advance
+
+- **On this demo:** Trest seeds the advance pool with fork USDC.
+- **Mainnet design:** USDC lenders deposit into the pool and earn the 3% fee on each advance, repaid in JitoSOL.
+- **Example (Maya is a sample user):** her $150 advance pays the pool a $4.50 fee. If staking rewards stayed at today's 4.8%, she would repay in about 6.3 months: about 5.7% a year for the lender. At the falling rate the app assumes, it takes about 7.1 months: about 5.1% a year. Both assume SOL stays near $61; computed with the app's term model (`termModel`, `app/src/lib.ts:125`).
+- **What protects lenders:** the 60% cap; settlement only after the pool's target is met (`lib.rs:357`); early exits repay the unpaid part from the staker's deposit (`exit`, `lib.rs:604`).
+- **Lender risks:** the repayment target is fixed in SOL when the advance opens, so lenders carry the SOL price. If staking yields fall, repayment takes longer for the same fee. JitoSOL can lose value in a rare pool or validator incident, and the vault program hasn't been audited.
+
 ## Built on Solana
 
-**Phoenix.** Each user's Phoenix trader accounts are owned by a program-derived address of the vault, not by the user. When the advance is funded, the vault moves USDC into an isolated subaccount and makes the user's wallet its trade-only delegate, then checks the result itself (collateral, token balances, delegate) before saving (`fund`, `lib.rs:476-506`). Phoenix itself rejects a delegate's attempt to withdraw or re-delegate; the vault never has to trust the client for that. The Phoenix instructions are built by the client with the Phoenix SDK and run by the vault only if each one is on that step's allowlist (`lib.rs:233-247`). Phoenix perpetuals program: `EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih`.
+**Phoenix.** Each user's Phoenix trader accounts are owned by a program-derived address of the vault, not by the user. When the advance is funded, the vault moves USDC into an isolated subaccount and makes the user's wallet its trade-only delegate, then checks the result itself (collateral, token balances, delegate) before saving (`fund`, `lib.rs:476-506`). Phoenix itself rejects a delegate's attempt to withdraw or re-delegate; the vault never has to trust the client for that. The delegate can move collateral from the isolated account to its parent, but can't move it back or withdraw it; the vault's checks count both accounts (test 12). Confirmed with the Phoenix team on 7 Dec 2026. The Phoenix instructions are built by the client with the Phoenix SDK and run by the vault only if each one is on that step's allowlist (`lib.rs:233-247`). Phoenix perpetuals program: `EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih`.
 
 **Jito.** JitoSOL, Jito's liquid staking token, is the only deposit. The vault reads the stake pool's exchange rate (`total_lamports / pool_token_supply`) straight from the pool account (`stake_rate`, `lib.rs:166`). That one on-chain number values the deposit when the advance opens (`lib.rs:458`) and measures the reward growth that repays the advance (`settle_split`, `lib.rs:353-359`). Stake pool program: `SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy`; Jito stake pool: `Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb`; JitoSOL mint: `J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn`.
 
@@ -52,7 +62,7 @@ The one mechanism, in depth: the deposit's SOL value is fixed when the advance o
 | Component | Role | Path |
 |---|---|---|
 | Vault program | Escrow, advance sizing, Phoenix calls under allowlist and post-checks, settle, early exit, exit quote | `programs/vault/src/lib.rs` |
-| Client and tests | Instruction builders shared by the app; 11 integration tests | `programs/vault/ts/` |
+| Client and tests | Instruction builders shared by the app; 12 integration tests | `programs/vault/ts/` |
 | App | Test wallet, deposit, advance, trade, repayment meter, projection, transaction view | `app/` |
 | Landing page and docs | Static pages; all user-facing limits come from one copy file | `site/`, `app/src/copy.ts` |
 | Gateway | Filtered RPC and WebSocket proxy, provisioning of test wallets, health checks | `api/server.mjs` |
@@ -66,7 +76,7 @@ The fork reads mainnet state through Helius RPC.
 
 - Open the live app at https://trest-finance.vercel.app/app/, click **Try without a wallet**, hold to take the default advance and hold to go long. Then open the landing page's **Proof** section. Its rows are transactions from an automated run on today's fork; each opens the in-app transaction view, read from the fork's own RPC, with a copy button for the signature.
 - Check that the fork runs the real programs. The Phoenix program [`EtrnLz…cWih`](https://explorer.solana.com/address/EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih), the stake pool program [`SPoo1K…kuHy`](https://explorer.solana.com/address/SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy) and the Jito pool [`Jito4A…Awbb`](https://explorer.solana.com/address/Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb) are the same addresses on mainnet and on the fork.
-- Run the tests with `npm test` in `programs/vault/ts` (after `cargo build-sbf` in `programs/vault`): 11 integration tests and 3 unit tests (`cargo test --lib`). Test 2 drives the trading balance to about zero with 17 losing trades and still returns the full deposit value at settlement. Test 9 shows Phoenix rejecting the delegate's withdrawal and re-delegation (`programs/vault/ts/tests/vault.test.ts:85`, `:251`).
+- Run the tests with `npm test` in `programs/vault/ts` (after `cargo build-sbf` in `programs/vault`): 12 integration tests and 3 unit tests (`cargo test --lib`). Test 2 drives the trading balance to about zero with 17 losing trades and still returns the full deposit value at settlement. Test 9 shows Phoenix rejecting the delegate's withdrawal and re-delegation. Test 12 has the delegate move collateral to the parent account, then shows it still can't be withdrawn and that profit withdrawal, exit and settlement count both accounts (`programs/vault/ts/tests/vault.test.ts:85`, `:251`, `:339`).
 - Read the settlement rule: it returns `None` unless the JitoSOL left for the user is worth at least the deposit value (`programs/vault/src/lib.rs:357`).
 
 ## Run it yourself
@@ -93,6 +103,6 @@ Running the fork, gateway and app yourself is described in [docs/RUNNING.md](doc
 - You get JitoSOL back, not SOL. Turning it into SOL costs 0.1% if you unstake with Jito, or the exchange spread if you sell it.
 - End dates are estimates. They assume staking rewards fall at the faster pace Solana's validators voted for in August 2026, which isn't active yet.
 - JitoSOL holders only today. Other liquid staking tokens and native stake accounts are next; plain SOL comes later.
-- A mainnet launch needs a funded advance pool, Phoenix's standard onboarding for accounts owned by a program (the fork uses a stand-in step), and an independent audit of the vault program. Connecting your own wallet comes with the mainnet launch.
+- A mainnet launch needs a funded advance pool and an independent audit of the vault program. Phoenix confirmed its SDK can register a program-owned (PDA) authority; on the fork, a stand-in performs the onboarding step itself. Connecting your own wallet comes with the mainnet launch.
 
 License: MIT
