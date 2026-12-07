@@ -1,6 +1,6 @@
 # Trest: trade on Phoenix with an advance on your future staking rewards, while your staked SOL keeps earning.
 
-[Live app](https://trest-finance.vercel.app/app/) · [Docs](https://trest-finance.vercel.app/docs/) · Demo video ([link and length to come]) · Vault program `5ACzNshMjY5EAUC66kmAjtUuKgbh8rAs8vmk3neYmASq` (deployed on the demo fork)
+[Live app](https://trest-finance.vercel.app/app/) · [Docs](https://trest-finance.vercel.app/docs/) · Demo video ([link and length to come]) · Technical video ([link and length to come]) · Vault program `5ACzNshMjY5EAUC66kmAjtUuKgbh8rAs8vmk3neYmASq` (deployed on the demo fork)
 
 ## Try it in about a minute
 
@@ -39,7 +39,7 @@ The one mechanism, in depth: the deposit's SOL value is fixed when the advance o
 
 **Jito.** SOL is staked into JitoSOL with the stake pool's `DepositSol` in the same flow (`app/src/lib.ts:153`). The vault reads the pool's exchange rate (`total_lamports / pool_token_supply`) straight from the stake pool account (`stake_rate`, `lib.rs:166`). That one on-chain number values the deposit and measures the reward growth that repays the advance. Stake pool program: `SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy`; Jito stake pool: `Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb`; JitoSOL mint: `J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn`.
 
-**Why this needs Solana.** Three things the vault relies on are on-chain programs here: perpetuals with program-owned subaccounts and delegate rules (Phoenix), a liquid staking token whose rate any program can read (Jito's stake pool), and cross-program calls that let one vault instruction drive both under its own checks. The full loop on the recorded run is seven transactions from the user's wallet: stake, prepare accounts, deposit, fund the advance, open, close, withdraw profit.
+**Why this needs Solana.** Three things the vault relies on are on-chain programs here: perpetuals with program-owned subaccounts and delegate rules (Phoenix), a liquid staking token whose rate any program can read (Jito's stake pool), and cross-program calls that let one vault instruction drive both under its own checks. The full loop on a recorded production run is seven transactions from the user's wallet: stake, prepare accounts, deposit, fund the advance, open, close, withdraw profit.
 
 ## Architecture
 
@@ -56,9 +56,9 @@ The one mechanism, in depth: the deposit's SOL value is fixed when the advance o
 
 ## Verify it
 
-- Run the flow above, then open the landing page's **Proof** section. Its rows are transactions from an automated run on today's fork; each opens the in-app transaction view, read from the fork's own RPC, with a copy button for the signature.
+- Open the live app at https://trest-finance.vercel.app/app/, click **Try without a wallet**, hold to take the default advance and hold to go long. Then open the landing page's **Proof** section. Its rows are transactions from an automated run on today's fork; each opens the in-app transaction view, read from the fork's own RPC, with a copy button for the signature.
 - Check that the fork runs the real programs. The Phoenix program [`EtrnLz…cWih`](https://explorer.solana.com/address/EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih), the stake pool program [`SPoo1K…kuHy`](https://explorer.solana.com/address/SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy) and the Jito pool [`Jito4A…Awbb`](https://explorer.solana.com/address/Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb) are the same addresses on mainnet and on the fork.
-- Run the tests (next section): 11 integration tests and 3 unit tests. Test 2 drives the trading balance to about zero with 17 losing trades and still returns the full deposit value at settlement. Test 9 shows Phoenix rejecting the delegate's withdrawal and re-delegation (`programs/vault/ts/tests/vault.test.ts:85`, `:251`).
+- Run the tests with `npm test` in `programs/vault/ts` (after `cargo build-sbf` in `programs/vault`): 11 integration tests and 3 unit tests (`cargo test --lib`). Test 2 drives the trading balance to about zero with 17 losing trades and still returns the full deposit value at settlement. Test 9 shows Phoenix rejecting the delegate's withdrawal and re-delegation (`programs/vault/ts/tests/vault.test.ts:85`, `:251`).
 - Read the settlement rule: it returns `None` unless the JitoSOL left for the user is worth at least the deposit value (`programs/vault/src/lib.rs:357`).
 
 ## Run it yourself
