@@ -21,7 +21,7 @@ for p in "$FORK_PORT" "$FORK_WS_PORT"; do
   if ss -ltnH "sport = :$p" | grep -q .; then log "port $p is in use by something else; refusing to start"; exit 1; fi
 done
 
-rm -f "$STATUS/sidecar.json" "$STATUS/pool.json" "$STATUS/markets.json" "$STATUS/mm.json"
+rm -f "$STATUS/sidecar.json" "$STATUS/pool.json" "$STATUS/markets.json" "$STATUS/mm.json" "$STATUS/mm-heal.json" "$STATUS/mm-poison.json"
 log "starting fork"
 systemctl start sh-fork.service
 

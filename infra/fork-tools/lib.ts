@@ -61,6 +61,23 @@ export function writeStatus(name: string, v: unknown) {
   renameSync(`${p}.tmp`, p);
 }
 
+// FORK-ONLY: create, fund (cheatcodes), register, onboard and deposit a Phoenix trader with a persistent key.
+// Used by setup.ts (market maker, health trader) and mm-rotate.ts (fresh market maker account).
+export async function forkTrader(name: string, usdc: bigint, onboarder: Keypair, permAddr: string) {
+  const { createPhoenixClient } = await import("@ellipsis-labs/rise");
+  const px: any = createPhoenixClient({ rpcUrl: LOCAL_RPC, ws: false, exchangeMetadata: { stream: false } } as any);
+  const kp = loadOrCreateKey(name);
+  const A = kp.publicKey.toBase58() as any;
+  await cheat("surfnet_setAccount", [A, { lamports: 10_000_000_000 }]);
+  await cheat("surfnet_setTokenAccount", [A, USDC, { amount: Number(usdc) }]);
+  const ok = async (label: string, ixs: any, signers: any[]) => { const r = await send(`${name}_${label}`, await ixs, signers); if (!r.ok) throw new Error(`${name} ${label} failed`); };
+  await ok("register", px.ixs.buildRegisterTrader({ authority: A, payer: A, traderPdaIndex: 0, traderSubaccountIndex: 0, maxPositions: 128 }), [kp]);
+  await ok("onboard", px.ixs.buildOnboardTraderDelegated({ authority: onboarder.publicKey.toBase58(), traderAuthority: A, permissionAccount: permAddr, traderPdaIndex: 0, traderSubaccountIndex: 0 }), [onboarder]);
+  await ok("deposit", px.ixs.buildDepositIxs({ authority: A, traderPdaIndex: 0, traderSubaccountIndex: 0, amount: usdc }), [kp]);
+  writeStatus(name, { pubkey: A, depositedUsdc: Number(usdc / 1_000_000n) });
+  return A;
+}
+
 export function toWeb3(ix: any): TransactionInstruction {
   if (ix instanceof TransactionInstruction) return ix;
   const inner = ix?.programAddress ? ix : ix?.instruction ?? (typeof ix?.toInstruction === "function" ? ix.toInstruction() : ix);

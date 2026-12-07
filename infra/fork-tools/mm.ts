@@ -4,30 +4,38 @@
 // keeps a tight two-sided SOL-PERP book around the live oracle mark price that the sidecar copies from mainnet:
 // every MM_MS it cancels its old quotes and places new ones in one transaction. If the oracle goes stale it pulls
 // all quotes (so trading pauses instead of filling at old prices). Runs as sh-mm.service, started by boot.sh.
-import { createPhoenixClient, Side } from "@ellipsis-labs/rise";
-import { Keypair, PublicKey } from "@solana/web3.js";
-import { writeFileSync, renameSync } from "node:fs";
-import { flatIxs, loadOrCreateKey, localRpc, send, toWeb3, LOCAL_RPC, STATE_DIR, PHOENIX } from "./lib.ts";
+//
+// Self-healing when requotes keep failing, whatever the cause (every step is logged to mm.log):
+//   1. after MM_HEAL_AFTER failures in a row: cancel all, re-read state, look for a copied order that makes
+//      Phoenix panic (see mm-lib.ts) and keep quotes clear of it; re-place at half size, keeping only orders that
+//      pass a local simulation. Unless a poison order explained it, stay in that safe mode for 10 minutes;
+//   2. still failing 2 minutes after the first failure: exit, and systemd restarts the bot;
+//   3. still failing after 10 minutes: mm-rotate.ts funds a fresh market maker account, then restart;
+//   4. still failing after 15 minutes: one ntfy alert (and one when it recovers).
+import { Side } from "@ellipsis-labs/rise";
+import { Keypair } from "@solana/web3.js";
+import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { loadOrCreateKey, localRpc, send, STATE_DIR } from "./lib.ts";
+import { buildOrders, mmContext, oracle, LEVELS, type Poison } from "./mm-lib.ts";
 
 const EVERY_MS = Number(process.env.MM_MS ?? 3000);
 const STALE_MS = Number(process.env.MM_STALE_MS ?? 30_000);
-// Levels: [ticks from mid, SOL]. 1 tick = $0.01 (~1.8 bps at $56), so the best quotes sit ~2 bps each side.
-const LEVELS: [number, number][] = [[1, 10], [3, 15], [6, 25]];
 const MAX_INVENTORY_SOL = Number(process.env.MM_MAX_INVENTORY ?? 2000); // quote both sides until this (fork-only, well funded)
-const ORACLE = "2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC";
+const HEAL_AFTER = Number(process.env.MM_HEAL_AFTER ?? 3);
+const SAFE_MODE_MS = Number(process.env.MM_SAFE_MODE_MS ?? 600_000);
+const RESTART_AFTER_MS = Number(process.env.MM_RESTART_AFTER_MS ?? 120_000);
+const ROTATE_AFTER_MS = Number(process.env.MM_ROTATE_AFTER_MS ?? 600_000);
+const ALERT_AFTER_MS = Number(process.env.MM_ALERT_AFTER_MS ?? 900_000);
 
-const mm: Keypair = loadOrCreateKey("fork-mm");
-const A = mm.publicKey.toBase58() as any;
-const px: any = createPhoenixClient({ rpcUrl: LOCAL_RPC, ws: false, exchangeMetadata: { stream: false } } as any);
-const traderAddr = PublicKey.findProgramAddressSync([Buffer.from("trader"), mm.publicKey.toBuffer(), Buffer.from([0]), Buffer.from([0])], new PublicKey(PHOENIX))[0].toBase58();
-const w3 = async (p: any) => flatIxs(await p).map(toWeb3);
+const keyFile = `${STATE_DIR}/keys/mm-current`;
+const KEY = existsSync(keyFile) ? readFileSync(keyFile, "utf8").trim() : "fork-mm";
+const mm: Keypair = loadOrCreateKey(KEY);
+const { A, traderAddr, cancelIxs, placeIxs, simulate, findPoison } = mmContext(mm);
+const log = (s: string) => console.log(`${new Date().toISOString()} mm: ${s}`);
+const atomic = (p: string, v: unknown) => { writeFileSync(`${p}.tmp`, JSON.stringify(v)); renameSync(`${p}.tmp`, p); };
+const status = (v: object) => atomic(`${STATE_DIR}/status/mm.json`, v);
 
-async function oracle() {
-  const r: any = await localRpc("getAccountInfo", [ORACLE, { encoding: "base64", dataSlice: { offset: 0, length: 1048 } }]);
-  const d = Buffer.from(r.value.data[0], "base64");
-  let ts = 0n; for (let i = 0; i < 5; i++) { const t = d.readBigUInt64LE(912 + 8 * i); if (t > ts) ts = t; }
-  return { ticks: Number(d.readBigUInt64LE(88)), ageMs: Date.now() - Number(ts) };
-}
 async function inventorySol() {
   const r: any = await localRpc("getAccountInfo", [traderAddr, { encoding: "base64" }]);
   const d = Buffer.from(r.value.data[0], "base64");
@@ -35,68 +43,164 @@ async function inventorySol() {
   for (let i = 0; i < len; i++) { const o = 240 + 40 * i; if ((d.readBigUInt64LE(o) & 0xffffffffn) === 0n) return Number(d.readBigInt64LE(o + 8)) / 100; }
   return 0;
 }
-const status = (v: object) => { const p = `${STATE_DIR}/status/mm.json`; writeFileSync(`${p}.tmp`, JSON.stringify(v)); renameSync(`${p}.tmp`, p); };
+
+// Healing state and known poison orders survive restarts; boot.sh removes both files at each reset (new book copy).
+type Heal = { failingSince: number | null; restarted: boolean; rotated: boolean; alerted: boolean };
+const healFile = `${STATE_DIR}/status/mm-heal.json`, poisonFile = `${STATE_DIR}/status/mm-poison.json`;
+const fresh = (): Heal => ({ failingSince: null, restarted: false, rotated: false, alerted: false });
+let heal: Heal = existsSync(healFile) ? { ...fresh(), ...JSON.parse(readFileSync(healFile, "utf8")) } : fresh();
+const saveHeal = () => atomic(healFile, heal);
+const poison: Poison = { ask: Infinity, bid: -Infinity };
+if (existsSync(poisonFile)) { const p = JSON.parse(readFileSync(poisonFile, "utf8")); poison.ask = p.askTicks ?? Infinity; poison.bid = p.bidTicks ?? -Infinity; }
+const poisonInfo = () => ({ ask: Number.isFinite(poison.ask) ? poison.ask / 100 : null, bid: Number.isFinite(poison.bid) ? poison.bid / 100 : null });
+const savePoison = () => atomic(poisonFile, { askTicks: Number.isFinite(poison.ask) ? poison.ask : null, bidTicks: Number.isFinite(poison.bid) ? poison.bid : null, foundAt: new Date().toISOString() });
+
+async function ntfy(title: string, body: string) {
+  const topic = process.env.ALERT_NTFY_TOPIC;
+  if (!topic) { log(`ntfy skipped (no ALERT_NTFY_TOPIC): ${title}`); return; }
+  try {
+    await fetch(`https://ntfy.sh/${topic}`, { method: "POST", headers: { Title: title, Priority: "high", Tags: "warning" }, body, signal: AbortSignal.timeout(15_000) });
+    log(`ntfy sent: ${title}`);
+  } catch (e) { log(`ntfy failed: ${String(e).slice(0, 120)}`); }
+}
+
+const midFor = (ticks: number, inv: number) => ticks - Math.max(-3, Math.min(3, Math.round(inv / 40))); // lean against inventory, 1 tick per 40 SOL, max 3 ticks
+
+// Heal step 1 (and every requote while in safe mode). Returns { mid, inv, foundPoison } or false.
+async function safeRequote(label: string) {
+  log(`${label}: cancel all, re-read state, re-place at half size (only orders that pass simulation)`);
+  const c = await send("mm_heal_cancel_all", await cancelIxs(), [mm], 1_400_000, true);
+  log(`${label}: cancel all ${c.ok ? "ok" : "failed"}`);
+  const o = await oracle();
+  const inv = await inventorySol();
+  const mid = midFor(o.ticks, inv);
+  log(`${label}: mark ${o.ticks / 100}, oracle age ${Math.round(o.ageMs / 1000)}s, inventory ${inv} SOL`);
+  let foundPoison = false;
+  let keep: any[] = [];
+  for (let pass = 0; pass < 2; pass++) {
+    keep = [];
+    let retry = false;
+    for (const q of buildOrders(mid, inv, poison, MAX_INVENTORY_SOL, 0.5).orders) {
+      const ixs = await placeIxs([q]);
+      const s = await simulate(ixs);
+      if (s.ok) { keep.push(...ixs); continue; }
+      log(`${label}: ${q.side === Side.Bid ? "bid" : "ask"} ${q.size} SOL at ${q.ticks / 100} fails in simulation: ${s.why.slice(0, 140)}`);
+      if (s.panic && pass === 0) {
+        const t = await findPoison(q.side, q.ticks);
+        if (t != null) {
+          if (q.side === Side.Bid) poison.ask = Math.min(poison.ask, t); else poison.bid = Math.max(poison.bid, t);
+          savePoison();
+          log(`${label}: the copied ${q.side === Side.Bid ? "ask" : "bid"} at ${t / 100} makes Phoenix panic when crossed; quotes now stay clear of it`);
+          foundPoison = retry = true;
+          break;
+        }
+      }
+    }
+    if (!retry) break;
+  }
+  if (!keep.length) { log(`${label}: no order passes simulation`); return false; }
+  const r = await send("mm_heal_requote", keep, [mm], 1_400_000, true);
+  log(`${label}: placed ${keep.length} order(s) ${r.ok ? "ok" : "FAILED"}`);
+  return r.ok ? { mid, inv, foundPoison } : false;
+}
 
 const REFRESH_MS = Number(process.env.MM_REFRESH_MS ?? 30_000);
 // Requote when the mid moves this many ticks (2 ticks ≈ 3.6 bps): quotes stay within ~5 bps of the mark with
 // about half the transactions of requoting on every tick.
 const REQUOTE_TICKS = Number(process.env.MM_REQUOTE_TICKS ?? 2);
-let n = 0, errors = 0, skipped = 0, quoting = false, stopping = false;
+let n = 0, errors = 0, skipped = 0, consecutive = 0, quoting = false, stopping = false, safeUntil = 0, wasPinned = false;
 let last = { mid: 0, inv: 0, at: 0 };
 process.on("SIGTERM", () => { stopping = true; });
-console.log(`${new Date().toISOString()} mm: fork-only demo liquidity, trader ${A}, levels ${JSON.stringify(LEVELS)}`);
+log(`fork-only demo liquidity, key ${KEY}, trader ${A}, levels ${JSON.stringify(LEVELS)}, poison ${JSON.stringify(poisonInfo())}${heal.failingSince ? `, failing since ${new Date(heal.failingSince).toISOString()}` : ""}`);
+
+function healed(step: string) {
+  if (heal.failingSince) {
+    log(`healed by ${step} after ${Math.round((Date.now() - heal.failingSince) / 1000)}s of failures`);
+    if (heal.alerted) void ntfy("Trest market maker recovered", `Requotes work again (${step}).`);
+    heal = fresh(); saveHeal();
+  }
+  consecutive = 0;
+}
+async function onFailure() {
+  consecutive++;
+  if (!heal.failingSince) { heal.failingSince = Date.now(); saveHeal(); }
+  const age = Date.now() - heal.failingSince;
+  if (age >= ALERT_AFTER_MS && heal.rotated && !heal.alerted) {
+    heal.alerted = true; saveHeal();
+    log(`healing failed: requotes still failing ${Math.round(age / 60_000)} min after the first failure, after a restart and a fresh account`);
+    await ntfy("Trest market maker: healing failed", `Requotes failing for ${Math.round(age / 60_000)} min after safe requote, restart and fresh account. See mm.log on the server.`);
+  } else if (age >= ROTATE_AFTER_MS && !heal.rotated) {
+    log(`heal step 3: still failing after ${Math.round(age / 1000)}s, funding a fresh market maker account`);
+    const here = (f: string) => new URL(f, import.meta.url).pathname;
+    const r = spawnSync(here("./node_modules/.bin/tsx"), [here("./mm-rotate.ts")], { encoding: "utf8", timeout: 120_000 });
+    `${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").filter(Boolean).forEach((l) => log(`heal step 3: ${l}`));
+    heal.rotated = true; saveHeal();
+    log(`heal step 3: ${r.status === 0 ? "fresh account ready" : `mm-rotate exited ${r.status}`}, restarting`);
+    process.exit(75);
+  } else if (age >= RESTART_AFTER_MS && !heal.restarted) {
+    heal.restarted = true; saveHeal();
+    log(`heal step 2: still failing after ${Math.round(age / 1000)}s, restarting the market maker`);
+    process.exit(75);
+  } else if (consecutive % HEAL_AFTER === 0) {
+    const r = await safeRequote("heal step 1").catch((e) => { log(`heal step 1: ${String(e).slice(0, 160)}`); return false as const; });
+    if (r) {
+      quoting = true; last = { mid: r.mid, inv: r.inv, at: Date.now() };
+      if (!r.foundPoison) safeUntil = Date.now() + SAFE_MODE_MS;
+      healed(r.foundPoison ? "step 1 (found and avoided a poison order)" : "step 1 (safe requote; safe mode for 10 min)");
+    }
+  }
+}
+
 while (!stopping) {
   const t0 = Date.now();
   try {
     const o = await oracle();
-    const cancel = await w3(px.ixs.buildCancelAll({ authority: A, symbol: "SOL", traderPdaIndex: 0, traderSubaccountIndex: 0 }));
+    const cancel = await cancelIxs();
     if (o.ageMs > STALE_MS) {
-      if (quoting) { await send("mm_pull_quotes_oracle_stale", cancel, [mm]); quoting = false; console.log(`${new Date().toISOString()} mm: oracle ${Math.round(o.ageMs / 1000)}s old, quotes pulled`); }
+      if (quoting) { await send("mm_pull_quotes_oracle_stale", cancel, [mm]); quoting = false; log(`oracle ${Math.round(o.ageMs / 1000)}s old, quotes pulled`); }
       status({ at: new Date().toISOString(), quoting, reason: "oracle stale", oracleAgeMs: o.ageMs, errors });
     } else {
       const inv = await inventorySol();
-      const skew = -Math.max(-3, Math.min(3, Math.round(inv / 40))); // lean against inventory, 1 tick per 40 SOL, max 3 ticks (best quote stays within ~7 bps)
-      const mid = o.ticks + skew;
+      const mid = midFor(o.ticks, inv);
+      const { orders, pinned } = buildOrders(mid, inv, poison, MAX_INVENTORY_SOL);
+      const bestBid = Math.max(...orders.filter((q) => q.side === Side.Bid).map((q) => q.ticks)) / 100;
+      const bestAsk = Math.min(...orders.filter((q) => q.side === Side.Ask).map((q) => q.ticks)) / 100;
+      const info = { bid: bestBid, ask: bestAsk, mark: o.ticks / 100, spreadBpsEachSide: +((LEVELS[0][0] / o.ticks) * 1e4).toFixed(2), inventorySol: inv, depthSolEachSide: LEVELS.reduce((s, l) => s + l[1], 0), oracleAgeMs: o.ageMs, errors, safeMode: Date.now() < safeUntil, pinned, poison: poisonInfo(), failingSince: heal.failingSince ? new Date(heal.failingSince).toISOString() : null };
       // Requote only when something changed: the mid moved, we were filled, or the quotes are 30 s old.
       // Every requote is a transaction the fork keeps in memory, so this keeps the fork small.
       if (quoting && Math.abs(mid - last.mid) < REQUOTE_TICKS && inv === last.inv && Date.now() - last.at < REFRESH_MS) {
-        status({ at: new Date().toISOString(), quoting, bid: (mid - LEVELS[0][0]) / 100, ask: (mid + LEVELS[0][0]) / 100, mark: o.ticks / 100, spreadBpsEachSide: +((LEVELS[0][0] / o.ticks) * 1e4).toFixed(2), inventorySol: inv, depthSolEachSide: LEVELS.reduce((s, l) => s + l[1], 0), oracleAgeMs: o.ageMs, requotes: n, skipped: ++skipped, errors });
+        status({ at: new Date().toISOString(), quoting, ...info, requotes: n, skipped: ++skipped });
         await new Promise((r) => setTimeout(r, Math.max(0, EVERY_MS - (Date.now() - t0))));
         continue;
       }
-      const orders: any[] = [];
-      for (const [off, size] of LEVELS) {
-        if (inv < MAX_INVENTORY_SOL) orders.push({ side: Side.Bid, ticks: mid - off, size });
-        if (inv > -MAX_INVENTORY_SOL) orders.push({ side: Side.Ask, ticks: mid + off, size });
+      if (pinned !== wasPinned) { wasPinned = pinned; log(pinned ? `mark ${o.ticks / 100} is past a poison order ${JSON.stringify(poisonInfo())}: quotes pinned on the near side (${bestBid}/${bestAsk})` : `mark ${o.ticks / 100} is clear of poison orders: quoting around the mark`); }
+      if (Date.now() < safeUntil) {
+        if (!(await safeRequote("safe mode"))) throw new Error("safe requote failed");
+      } else {
+        // No flattening: inventory comes from our quotes crossing orders in the copied mainnet book, is harmless on
+        // the fork (5M fork USDC behind it), and is handled by leaning prices (skew above).
+        const r = await send(n % 100 === 0 ? `mm_requote#${n}` : "", [...cancel, ...(await placeIxs(orders))], [mm], 1_400_000, n % 100 !== 0);
+        if (!r.ok) throw new Error("requote failed");
       }
-      const place = [];
-      // No flattening: inventory comes from our quotes crossing stale orders in the copied mainnet book, is
-      // harmless on the fork (5M fork USDC behind it), and is handled by leaning prices (skew above).
-      // A market order to flatten failed in thin books and took the whole requote down with it.
-      for (const q of orders) {
-        const packet = await px.orderPackets.buildLimitOrderPacket({ symbol: "SOL", side: q.side, priceUsd: (q.ticks / 100).toFixed(2), baseUnits: String(q.size) });
-        place.push(...(await w3(px.ixs.buildPlaceLimitOrder({ authority: A, symbol: "SOL", orderPacket: packet, traderPdaIndex: 0, traderSubaccountIndex: 0 }))));
-      }
-      const r = await send(n % 100 === 0 ? `mm_requote#${n}` : "", [...cancel, ...place], [mm], 1_400_000, n % 100 !== 0);
-      if (!r.ok) throw new Error("requote failed");
       quoting = true;
       last = { mid, inv, at: Date.now() };
-      const best = { bid: (mid - LEVELS[0][0]) / 100, ask: (mid + LEVELS[0][0]) / 100, mark: o.ticks / 100 };
-      status({ at: new Date().toISOString(), quoting, ...best, spreadBpsEachSide: +((LEVELS[0][0] / o.ticks) * 1e4).toFixed(2), inventorySol: inv, depthSolEachSide: LEVELS.reduce((s, l) => s + l[1], 0), oracleAgeMs: o.ageMs, requotes: n, errors });
-      if (n % 100 === 0) console.log(`${new Date().toISOString()} mm: mark ${best.mark} quotes ${best.bid}/${best.ask} inventory ${inv} SOL`);
+      healed("a normal requote");
+      status({ at: new Date().toISOString(), quoting, ...info, requotes: n });
+      if (n % 100 === 0) log(`mark ${info.mark} quotes ${bestBid}/${bestAsk} inventory ${inv} SOL`);
     }
     n++;
   } catch (e) {
     errors++;
-    console.log(`${new Date().toISOString()} mm: ERROR ${String(e).slice(0, 200)}`);
+    log(`ERROR ${String(e).slice(0, 200)}`);
     // A failed requote leaves the old quotes up: try to pull them so nothing rests at an outdated price.
     if (quoting) {
       try {
-        const r = await send("mm_pull_quotes_after_error", await w3(px.ixs.buildCancelAll({ authority: A, symbol: "SOL", traderPdaIndex: 0, traderSubaccountIndex: 0 })), [mm], 1_400_000, true);
+        const r = await send("mm_pull_quotes_after_error", await cancelIxs(), [mm], 1_400_000, true);
         if (r.ok) { quoting = false; last = { mid: 0, inv: 0, at: 0 }; }
       } catch { /* retried next round */ }
     }
+    await onFailure();
   }
   await new Promise((r) => setTimeout(r, Math.max(0, EVERY_MS - (Date.now() - t0))));
 }
-console.log(`${new Date().toISOString()} mm: stopped`);
+log("stopped");
