@@ -61,7 +61,7 @@ function bucket(ratePerSec, burst) {
 }
 const rpcLimit = bucket(20, 60);            // 20 RPC calls/s, burst 60
 const provisionLimit = bucket(20 / 3600, 20); // 20 new wallets per IP per hour (the app reuses a stored wallet)
-const onboardLimit = bucket(5 / 3600, 5);   // 5 per hour
+const onboardLimit = bucket(15 / 3600, 15); // 15 per IP per hour (a judging room may share one IP)
 const healthLimit = bucket(2, 10);
 const wsConns = new Map();
 const MAX_WS_PER_IP = 8;
@@ -188,7 +188,7 @@ async function onboard(req, res, ip) {
   if (!new PublicKey(td.subarray(56, 88)).equals(authority)) return json(res, 400, { error: "Phoenix account is not owned by the vault PDA" });
   // Registration leaves capability flags at 0b000110; onboarding adds bits 3-5 (deposit/withdraw/risk-increasing).
   if ((td.readUInt32LE(96) & 0b111000) === 0b111000) return json(res, 200, { status: "already onboarded" });
-  if (!onboardLimit(ip)) return json(res, 429, { error: "rate limited: 5 onboardings per hour per IP" }, { "retry-after": "720" });
+  if (!onboardLimit(ip)) return json(res, 429, { error: "rate limited: 15 onboardings per hour per IP" }, { "retry-after": "240" });
   const [permission] = PublicKey.findProgramAddressSync([Buffer.from("permission"), RISK_AUTHORITY.toBuffer(), onboarder.publicKey.toBuffer()], new PublicKey(PHOENIX));
   try {
     const ixs = flat(await phx.ixs.buildOnboardTraderDelegated({ authority: onboarder.publicKey.toBase58(), traderAuthority: authority.toBase58(), permissionAccount: permission.toBase58(), traderPdaIndex: 0, traderSubaccountIndex: 0 })).map(toIx);
