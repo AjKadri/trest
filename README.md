@@ -1,6 +1,12 @@
-# Trest: trade on Phoenix with an advance on your future staking rewards, while your staked SOL keeps earning.
+# Trest
+
+**Trade perps on Phoenix with an advance on your future staking rewards, while your staked SOL keeps earning.**
 
 [Live app](https://trest-finance.vercel.app/app/) · [Docs](https://trest-finance.vercel.app/docs/) · Demo video ([link and length to come]) · Technical video ([link and length to come]) · Vault program `5ACzNshMjY5EAUC66kmAjtUuKgbh8rAs8vmk3neYmASq` (deployed on the demo fork)
+
+## Who it's for
+
+SOL stakers who want to trade without unstaking or selling. Staked SOL earns, but it can't be used as trading collateral: using it means unstaking (up to about 2 days to cool down) or selling it, and then it stops earning.
 
 ## Try it in about a minute
 
@@ -12,7 +18,7 @@ Trest runs on a fork of Solana mainnet with the real Phoenix and Jito programs a
 4. Keep the default advance of **$150** (the cap for 100 SOL is $175) and press and hold **Hold to take $150.00 advance**.
 5. On the trade screen, keep **Long, 2 SOL** and press and hold **Hold to go long 2 SOL**.
 
-Measured on production: a trade is open about 30 s after opening the app (29.9 s at both 1280 px and 375 px). From there you can close the trade, withdraw any profit, and see the repayment meter and an exact early-exit quote.
+Measured on production: a trade is open about 30 s after opening the app (median of three runs at 1280 px: 30.5 s). From there you can close the trade, withdraw any profit, and see the repayment meter and an exact early-exit quote.
 
 ## How it works
 
@@ -54,6 +60,8 @@ The one mechanism, in depth: the deposit's SOL value is fixed when the advance o
 | Demo market maker | Quotes SOL-PERP around the live oracle price on the fork | `infra/fork-tools/mm.ts` |
 | Reset job | Rebuilds the fork daily at 00:00 UTC and redeploys the vault | `infra/reset.sh`, `infra/boot.sh` |
 
+The fork reads mainnet state through Helius RPC.
+
 ## Verify it
 
 - Open the live app at https://trest-finance.vercel.app/app/, click **Try without a wallet**, hold to take the default advance and hold to go long. Then open the landing page's **Proof** section. Its rows are transactions from an automated run on today's fork; each opens the in-app transaction view, read from the fork's own RPC, with a copy button for the signature.
@@ -63,7 +71,7 @@ The one mechanism, in depth: the deposit's SOL value is fixed when the advance o
 
 ## Run it yourself
 
-The tests run the real Phoenix, Jito stake pool and Ember programs in a local Solana VM, with accounts cloned from mainnet (`programs/vault/ts/fixtures/`). You need Node 20+ and the Solana toolchain (`cargo build-sbf`).
+The tests run the real Phoenix and Jito stake pool programs, and Ember, Phoenix's USDC-to-PhUSD converter for collateral, in a local Solana VM, with accounts cloned from mainnet (`programs/vault/ts/fixtures/`). You need Node 20+ and the Solana toolchain (`cargo build-sbf`).
 
 ```bash
 cd programs/vault
@@ -86,3 +94,5 @@ Running the fork, gateway and app yourself is described in [docs/RUNNING.md](doc
 - End dates are estimates. They assume staking rewards fall at the faster pace Solana's validators voted for in August 2026, which isn't active yet.
 - SOL and JitoSOL holders only today. Native stake accounts are next.
 - A mainnet launch needs a funded advance pool, Phoenix's standard onboarding for accounts owned by a program (the fork uses a stand-in step), and an independent audit of the vault program. Connecting your own wallet comes with the mainnet launch.
+
+License: MIT
