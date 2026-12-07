@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import {
   AppError, PAUSED, V, api, chain, clearWallet, explain, exportKey, fmtMonth, fmtSol, fmtUsd, loadWallet, newWallet,
-  readState, saveWallet, settleReady, solValue, stakeSolIxs, term, advanceCap, target, RPC_URL, API_URL, NETWORK_DOWN, type State, type Wallet,
+  readState, saveWallet, settleReady, solValue, term, advanceCap, target, RPC_URL, API_URL, NETWORK_DOWN, type State, type Wallet,
 } from "./lib.ts";
 import { HoldButton } from "./Hold.tsx";
 import { COPY, LIMITS_FULL } from "./copy.ts";
@@ -111,13 +111,13 @@ export default function App() {
       {exitResult && <ExitDone r={exitResult} onView={setTxView} onClose={() => setExitResult(null)} />}
       {intro && idle ? <Intro onDone={() => { try { localStorage.setItem(INTRO_KEY, "1"); } catch { /* ignore */ } setIntro(false); }} />
         : !st || !programId ? (netDown ? <NetworkDown /> : <Loading />)
-        : idle ? <DepositAdvance st={st} busy={busy} paused={paused} onConfirm={(asset, amount, advance) => run("Taking your advance…", () => takeAdvance(asset, amount, advance))} />
+        : idle ? <DepositAdvance st={st} busy={busy} paused={paused} onConfirm={(amount, advance) => run("Taking your advance…", () => takeAdvance(amount, advance))} />
         : v!.status === V.ST.DEPOSITED ? (
           <section className="section stack">
             <h2>Finish taking your advance</h2>
             <p className="lede">Your <span className="num">{fmtSol(v!.jitosol, 2)}</span> JitoSOL is deposited but the advance isn't funded yet.</p>
             <div className="row">
-              <button className="btn btn-primary" disabled={!!busy || paused} onClick={() => run("Finishing…", () => takeAdvance("jitosol", v!.jitosol, v!.advanceUsdc))}>Continue</button>
+              <button className="btn btn-primary" disabled={!!busy || paused} onClick={() => run("Finishing…", () => takeAdvance(v!.jitosol, v!.advanceUsdc))}>Continue</button>
               <button className="btn btn-secondary" disabled={!!busy} onClick={() => run("Returning your deposit…", async () => { await exitEarly(0n); })}>Cancel and return deposit</button>
             </div>
           </section>
@@ -147,21 +147,11 @@ export default function App() {
   );
 
   // ---------------------------------------------------------------- flows (each step re-reads the chain first, so retries never double)
-  async function takeAdvance(asset: "jitosol" | "sol", amount: bigint, advance: bigint) {
+  async function takeAdvance(amount: bigint, advance: bigint) {
     let s = (await refresh())!;
     const a = s.a;
     if (!s.vault || s.vault.status === V.ST.IDLE) {
-      let jitosol = amount;
-      if (asset === "sol") {
-        const before = s.jitosol;
-        const { instructions, signers } = await stakeSolIxs(wallet!.kp.publicKey, amount);
-        await send(`Staking ${fmtSol(amount, 2)} SOL…`, `Staked ${fmtSol(amount, 2)} SOL into JitoSOL`, [...V.prepareIxs(a).filter((ix) => ix.keys[1].pubkey.equals(a.userJito)), ...instructions], signers as Keypair[]);
-        s = (await refresh())!;
-        jitosol = s.jitosol - before;
-        if (jitosol <= 0n) throw new AppError("other", "Staking returned no JitoSOL.");
-        const cap = advanceCap(solValue(jitosol, s.rate!), s.config!, s.price);
-        if (advance > cap) advance = (cap * 98n) / 100n;
-      }
+      const jitosol = amount;
       if (jitosol > s.jitosol) throw new AppError("balance", "Not enough JitoSOL for this deposit.");
       const need = V.prepareIxs(a);
       const infos = await chain.conn.getMultipleAccountsInfo(need.map((ix) => ix.keys[1].pubkey));
@@ -232,7 +222,7 @@ export default function App() {
 const growthOf = (st: State) => { const x = solValue(st.vault!.jitosol, st.rate!) - st.vault!.depositValue; return x > 0n ? x : 0n; };
 
 // ------------------------------------------------------------------ frame
-function ConfirmSummary({ usd, loss, stakeSol, end }: { usd: bigint; loss: bigint; stakeSol: bigint; end: Date | null }) {
+function ConfirmSummary({ usd, loss, stakeValue, end }: { usd: bigint; loss: bigint; stakeValue: bigint; end: Date | null }) {
   const C = COPY.CONFIRM;
   return (
     <div>
@@ -240,7 +230,7 @@ function ConfirmSummary({ usd, loss, stakeSol, end }: { usd: bigint; loss: bigin
         <div><dt>{C.balance}</dt><dd className="num">{fmtUsd(usd)}</dd></div>
         <div><dt>{C.maxLoss}</dt><dd className="num">{fmtUsd(loss)} {C.maxLossOf}</dd></div>
         <div><dt>{C.fee}</dt><dd className="num">{C.feeOf}</dd></div>
-        <div><dt>{C.stake}</dt><dd className="num">{C.stakeBack.replace("{sol}", fmtSol(stakeSol, 2)).replace("{month}", end ? fmtMonth(end) : "the end of the term")}</dd></div>
+        <div><dt>{C.stake}</dt><dd className="num">{C.stakeBack.replace("{sol}", fmtSol(stakeValue, 2)).replace("{month}", end ? fmtMonth(end) : "the end of the term")}</dd></div>
         <div><dt>{C.early}</dt><dd>{C.earlyValue}</dd></div>
       </dl>
       <p className="small" style={{ marginTop: 6 }}><a href="/docs/#fees">Fees and risks</a></p>
@@ -307,15 +297,13 @@ function Loading() {
 }
 
 // ------------------------------------------------------------------ deposit + advance
-function DepositAdvance({ st, busy, paused, onConfirm }: { st: State; busy: string | null; paused: boolean; onConfirm: (asset: "jitosol" | "sol", amount: bigint, advance: bigint) => void }) {
-  // Default first deposit: 100 SOL (staked into JitoSOL in the same flow); the JitoSOL tab pre-fills the equivalent at the on-chain rate.
-  const jitoFor100 = () => (Math.floor((100 * Number(st.rate!.supply) / Number(st.rate!.tl)) * 1e4) / 1e4).toString();
-  const [asset, setAsset] = useState<"jitosol" | "sol">("sol");
-  const [amountStr, setAmountStr] = useState("100");
+const MIN_FEE_LAMPORTS = 50_000_000n; // 0.05 SOL: the whole flow uses about 0.03 SOL of fees and rent
+function DepositAdvance({ st, busy, paused, onConfirm }: { st: State; busy: string | null; paused: boolean; onConfirm: (amount: bigint, advance: bigint) => void }) {
+  // JitoSOL is the only deposit. Default: 76 JitoSOL (about 100 SOL staked at the live pool rate), capped at the wallet's balance.
+  const [amountStr, setAmountStr] = useState(() => String(Math.min(76, Math.floor((Number(st.jitosol) / 1e9) * 1e4) / 1e4)));
   const amount = BigInt(Math.round((Number(amountStr) || 0) * 1e9));
   const rate = st.rate!, cfg = st.config!;
-  const jitoEquiv = asset === "sol" ? (amount * rate.supply) / rate.tl : amount;
-  const depositValue = solValue(jitoEquiv, rate);
+  const depositValue = solValue(amount, rate);
   const cap = st.price > 0n ? (advanceCap(depositValue, cfg, st.price) * 98n) / 100n : 0n; // 2% margin for price moves before the tx lands
   const [adv, setAdv] = useState<number | null>(null);
   // Default advance: $150, the same as Maya on the landing page (the cap at 100 SOL is about $172 after the 2% margin); 90% of the cap if the cap is lower.
@@ -323,10 +311,10 @@ function DepositAdvance({ st, busy, paused, onConfirm }: { st: State; busy: stri
   const advance = BigInt(Math.round(Math.min(adv ?? 0, Number(cap) / 1e6) * 1e6));
   const tgt = advance > 0n && st.price > 0n ? target(advance, st.price, cfg.feeBps) : 0n;
   const t = depositValue > 0n ? term(depositValue, tgt, cfg.apyBps) : null;
-  const have = asset === "sol" ? st.sol - 300_000_000n : st.jitosol; // keep 0.3 SOL for fees and rent
   const problems = [
     amount <= 0n && "Enter an amount to deposit.",
-    amount > have && `Not enough ${asset === "sol" ? "SOL" : "JitoSOL"}: you have ${fmtSol(asset === "sol" ? st.sol : st.jitosol, 3)}${asset === "sol" ? " (0.3 SOL stays for fees)" : ""}.`,
+    amount > st.jitosol && `Not enough JitoSOL: you have ${fmtSol(st.jitosol, 3)}.`,
+    st.sol < MIN_FEE_LAMPORTS && `Not enough SOL for network fees: you have ${fmtSol(st.sol, 3)} SOL and need ${fmtSol(MIN_FEE_LAMPORTS, 2)}.`,
     cfg.paused && "New advances are paused right now.",
     advance < 1_000_000n && cap >= 1_000_000n && "Choose an advance of at least $1.",
     cap < 1_000_000n && amount > 0n && "This deposit is too small for an advance.",
@@ -336,16 +324,12 @@ function DepositAdvance({ st, busy, paused, onConfirm }: { st: State; busy: stri
       <section className="section stack">
         <p className="eyebrow">01 · Deposit</p>
         <h2>Deposit your stake</h2>
-        <div className="seg" role="group" aria-label="Deposit asset">
-          <button aria-pressed={asset === "jitosol"} onClick={() => { setAsset("jitosol"); setAmountStr(jitoFor100()); setAdv(null); }}>JitoSOL</button>
-          <button aria-pressed={asset === "sol"} onClick={() => { setAsset("sol"); setAmountStr("100"); setAdv(null); }}>SOL</button>
-        </div>
         <label className="field" style={{ maxWidth: 340 }}>
           <span className="sr-only">Amount</span>
           <input inputMode="decimal" value={amountStr} onChange={(e) => { setAmountStr(e.target.value); setAdv(null); }} aria-describedby="depval" />
-          <span className="unit">{asset === "sol" ? "SOL" : "JitoSOL"}</span>
+          <span className="unit">JitoSOL</span>
         </label>
-        <p id="depval" className="small">Worth <span className="num">{fmtSol(depositValue, 4)} SOL</span> at the on-chain rate (1 JitoSOL = <span className="num">{(Number(rate.tl) / Number(rate.supply)).toFixed(5)}</span> SOL){asset === "sol" ? ". Staked into JitoSOL with Jito in the same flow." : "."}</p>
+        <p id="depval" className="small"><span className="num">{fmtSol(amount, 2)}</span> JitoSOL (about <span className="num">{Math.round(Number(depositValue) / 1e9)}</span> SOL staked) · 1 JitoSOL = <span className="num">{(Number(rate.tl) / Number(rate.supply)).toFixed(5)}</span> SOL on-chain</p>
       </section>
       <section className="section stack">
         <p className="eyebrow">02 · Your advance</p>
@@ -354,14 +338,14 @@ function DepositAdvance({ st, busy, paused, onConfirm }: { st: State; busy: stri
         <input type="range" min={0} max={Number(cap) / 1e6} step={0.5} value={Number(advance) / 1e6} onChange={(e) => setAdv(Number(e.target.value))} disabled={cap <= 0n} aria-label="Advance amount in dollars" aria-valuetext={fmtUsd(advance)} />
         <div className="row small"><span className="num">$0</span><span className="spacer" /><span>max <span className="num">{fmtUsd(cap)}</span> ({cfg.capBps / 100}% of 12 months of rewards)</span></div>
         {t && <p>About <span className="num">{Math.round(t.months)}</span> months of your rewards (incl. <span className="num">{cfg.feeBps / 100}%</span> fee), around <span className="num">{fmtMonth(t.end)}</span>. <span className="small">{COPY.ESTIMATE_NOTE}</span></p>}
-        <StakeFlow stakeSol={depositValue} tradeUsd={advance} caption="Your stake stays still and keeps earning. Its future rewards become your trading balance." />
+        <StakeFlow stakeValue={depositValue} tradeUsd={advance} caption="Your stake stays still and keeps earning. Its future rewards become your trading balance." />
       </section>
       <section className="section stack">
         <p className="eyebrow">03 · Confirm</p>
         {problems.map((p) => <p key={p} className="problem">{p}</p>)}
         {paused && <div className="note paused">{PAUSED} Prices come from mainnet and are catching up.</div>}
-        <ConfirmSummary usd={advance} loss={advance} stakeSol={depositValue} end={t?.end ?? null} />
-        <HoldButton label={`Hold to take ${fmtUsd(advance)} advance`} holdingLabel="Keep holding to confirm…" busy={!!busy} disabled={problems.length > 0 || paused} onConfirm={() => onConfirm(asset, amount, advance)} />
+        <ConfirmSummary usd={advance} loss={advance} stakeValue={depositValue} end={t?.end ?? null} />
+        <HoldButton label={`Hold to take ${fmtUsd(advance)} advance`} holdingLabel="Keep holding to confirm…" busy={!!busy} disabled={problems.length > 0 || paused} onConfirm={() => onConfirm(amount, advance)} />
       </section>
     </>
   );
@@ -391,7 +375,7 @@ function TradeScreen({ st, busy, paused, onTrade }: { st: State; busy: string | 
           <span className="big">{mark ? `$${mark.toFixed(2)}` : "…"}</span>
           <span className="small">{paused || st.oracleAgeMs >= 60_000 ? "last known price · feed paused" : "live mainnet price"}</span>
         </div>
-        <StakeFlow stakeSol={v.depositValue} tradeUsd={coll} caption={`Your ${fmtSol(v.jitosol, 2)} JitoSOL rests in the vault. You trade with the rewards advance; it can't be withdrawn, profits can.`} />
+        <StakeFlow stakeValue={v.depositValue} tradeUsd={coll} caption={`Your ${fmtSol(v.jitosol, 2)} JitoSOL rests in the vault. You trade with the rewards advance; it can't be withdrawn, profits can.`} />
         {paused && <div className="note paused" role="status">{PAUSED} Prices come from mainnet and are catching up; nothing is lost.</div>}
       </section>
       <section className="section stack">
@@ -420,7 +404,7 @@ function TradeScreen({ st, busy, paused, onTrade }: { st: State; busy: string | 
             <p className="small">Notional ≈ <span className="num">${(sz * mark || 0).toFixed(2)}</span> · market order · up to <span className="num">{maxSize}</span> SOL</p>
             <p className="small">{COPY.TRADE_FEE_HINT.replace("{fee}", fmtUsd(Math.round(sz * mark * 0.00035 * 1e6)))}</p>
             {sizeProblem && <p className="problem">{sizeProblem}</p>}
-            <ConfirmSummary usd={coll} loss={coll} stakeSol={v.depositValue} end={term(v.depositValue, v.target, st.config!.apyBps, growthOf(st)).end} />
+            <ConfirmSummary usd={coll} loss={coll} stakeValue={v.depositValue} end={term(v.depositValue, v.target, st.config!.apyBps, growthOf(st)).end} />
             <HoldButton label={`Hold to ${side === "buy" ? "go long" : "go short"} ${size} SOL`} busy={!!busy} disabled={paused || !active || !!sizeProblem} onConfirm={() => onTrade(side, sz.toFixed(2))} />
             <p className="small">{COPY.D4}</p>
           </>

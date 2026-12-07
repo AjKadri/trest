@@ -1,6 +1,5 @@
 // App data layer: test wallet, gateway API, chain state, error messages, and the vault's math mirrored for display.
 import { Keypair, PublicKey, Transaction } from "@solana/web3.js";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { decodeWithdrawQueueHeader } from "@ellipsis-labs/rise";
 import bs58 from "bs58";
 import { RpcChain } from "@vault/rpc-chain.ts";
@@ -149,10 +148,4 @@ export const fmtUsd = (micro: bigint | number, dp = 2) => `$${(Number(micro) / 1
 export const fmtSol = (lamports: bigint | number, dp = 4) => (Number(lamports) / 1e9).toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp });
 export const fmtMonth = (d: Date) => d.toLocaleDateString(undefined, { year: "numeric", month: "long" }); // month-level only: rewards land once per epoch
 
-// ------------------------------------------------------------------ SOL -> JitoSOL (Jito stake pool, same flow)
-export async function stakeSolIxs(user: PublicKey, lamports: bigint) {
-  const { depositSol } = await import("@solana/spl-stake-pool");
-  const r = await depositSol(chain.conn, V.STAKE_POOL, user, Number(lamports), getAssociatedTokenAddressSync(V.JITOSOL, user));
-  return r; // { instructions, signers }
-}
 export { Transaction };

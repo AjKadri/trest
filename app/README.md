@@ -6,8 +6,8 @@ RPC/WebSocket proxy at `/`, plus `/health`, `/api/provision`, `/api/onboard` (fo
 
 - **Test wallet:** made in the browser on first visit (stored in `localStorage`, with an in-memory fallback), funded
   by `/api/provision`. "Export key" shows the base58 secret; "Start over" makes a new one. Test funds only.
-- **Flow:** deposit JitoSOL, or SOL (staked into JitoSOL with Jito's `DepositSol` in the same flow) → choose the
-  advance (slider capped by the program's rule, months of rewards, estimated end date, worst-case line) → confirm
+- **Flow:** deposit JitoSOL (default 76 JitoSOL, about 100 SOL staked) → choose the advance (slider capped by the
+  program's rule, months of rewards, estimated end month, confirm summary) → confirm
   → trade SOL-PERP as the delegate → withdraw profit → repayment meter, settle, or exit early (live quote from the
   program's `exit_quote` view, second confirm, then the executed split from the exit transaction's return data).
 - **Retries:** every step reads the chain first (vault status, onboarding bits, position), so a retry continues

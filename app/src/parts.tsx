@@ -4,11 +4,11 @@ import { api, chain, fmtMonth, fmtSol, fmtUsd, RPC_URL, termModel, V } from "./l
 
 // ------------------------------------------------------------------ stake flow (signature animation)
 /** The stake is a solid block that stays still; reward drops flow from it into the trade balance. */
-export function StakeFlow({ stakeSol, tradeUsd, caption }: { stakeSol: bigint; tradeUsd: bigint; caption?: string }) {
+export function StakeFlow({ stakeValue, tradeUsd, caption }: { stakeValue: bigint; tradeUsd: bigint; caption?: string }) {
   return (
-    <figure style={{ margin: 0 }} aria-label={`Your ${fmtSol(stakeSol, 2)} SOL stake stays put; its rewards fund a ${fmtUsd(tradeUsd)} trading balance.`}>
+    <figure style={{ margin: 0 }} aria-label={`Your ${fmtSol(stakeValue, 2)} SOL stake stays put; its rewards fund a ${fmtUsd(tradeUsd)} trading balance.`}>
       <div className="flow">
-        <div className="stakeblock"><span className="k">Your stake · resting</span><span className="v">{fmtSol(stakeSol, 2)} SOL</span></div>
+        <div className="stakeblock"><span className="k">Your stake · resting</span><span className="v">{fmtSol(stakeValue, 2)} SOL</span></div>
         <div className="stream" aria-hidden="true"><span className="drop" /><span className="drop" /><span className="drop" /></div>
         <div className="tradebal"><span className="k">Rewards → trade balance</span><span className="v">{fmtUsd(tradeUsd)}</span></div>
       </div>
@@ -126,7 +126,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
       <p className="small" style={{ marginTop: 8 }}>A test wallet is made in your browser and funded automatically. No sign-up.</p>
       <p className="eyebrow" style={{ marginTop: 28 }}>How Trest works</p>
       <ol className="steps" style={{ listStyle: "none", padding: 0, marginTop: 8 }}>
-        <li className="step"><span className="n">01</span><div><h2 className="h3">Deposit</h2><p className="small">Lock JitoSOL (or SOL, staked into JitoSOL for you). It keeps earning.</p></div></li>
+        <li className="step"><span className="n">01</span><div><h2 className="h3">Deposit</h2><p className="small">Lock your JitoSOL in the vault. It keeps earning.</p></div></li>
         <li className="step"><span className="n">02</span><div><h2 className="h3">Take your advance</h2><p className="small">Get dollars now against the rewards it will earn. The advance can be traded, never withdrawn.</p></div></li>
         <li className="step"><span className="n">03</span><div><h2 className="h3">Trade</h2><p className="small">Go long or short on SOL. Profits are yours to withdraw. {COPY.PRINCIPAL}</p></div></li>
       </ol>
