@@ -335,3 +335,86 @@ test("11. binding exit quote: if the SOL price moves against the user (simulated
     log(`confirmed min ${sol(minBack)} JitoSOL; after +3%: quote ${sol(q2.jitosolToUser)} -> unwind and exit refused, state unchanged; back at the quoted price: exit paid >= min`);
   } finally { env.close(); }
 });
+
+test("12. the delegate can move collateral from the isolated subaccount to the parent (both owned by the vault's PDA) but still can't withdraw it; withdraw_profit can't pay out the advance; exit and settle count both accounts (simulated time: stake pool +3% in test env)", async () => {
+  const env = await makeEnv();
+  try {
+    type U = Awaited<ReturnType<typeof newUser>>;
+    const px = V.phoenix(env.chain);
+    const asDelegate = (u: U, ixs: TransactionInstruction[]) => ixs.filter((ix) => ix.programId.equals(V.PHOENIX)).map((ix) => new TransactionInstruction({
+      programId: ix.programId, data: ix.data, keys: ix.keys.map((k) => k.pubkey.equals(u.a.authority) && k.isSigner ? { pubkey: u.user.publicKey, isSigner: true, isWritable: k.isWritable } : k) }));
+    const toParent = async (u: U) => {
+      const c0 = await V.collateralOf(env.chain, u.a);
+      const ixs = asDelegate(u, V.flatIxs(await px.ixs.buildTransferCollateralChildToParent({ authority: u.a.authority.toBase58() as any, traderPdaIndex: 0, childSubaccountIndex: 1, srcSubaccountIndex: 1, dstSubaccountIndex: 0 })).map(V.toWeb3));
+      await env.mustSend("delegate: isolated -> parent", ixs, [u.user]);
+      const c1 = await V.collateralOf(env.chain, u.a);
+      assert.equal(c1.c1, 0n, "isolated subaccount emptied");
+      assert.equal(c1.c0, c0.c0 + c0.c1, "parent holds it all");
+      assert.equal(c1.total, c0.total, "total unchanged");
+      assert.ok(c1.delegate.equals(u.user.publicKey), "delegate unchanged");
+      return c1;
+    };
+
+    // A: profit, delegate moves everything to the parent, then tries to take it out.
+    const u = await newUser(env, DEPOSIT);
+    await openAndFund(env, u, ADVANCE);
+    await profitableRoundTrip(env, u, "1", 1.02);
+    const moved = await toParent(u);
+    const profit = moved.total - ADVANCE;
+    assert.ok(profit > 0n, "profitable");
+    log(`delegate moved collateral isolated -> parent: sub0 $${usd(moved.c0)}, sub1 $${usd(moved.c1)} (total $${usd(moved.total)})`);
+
+    for (const sub of [0, 1]) {
+      const wd = asDelegate(u, V.flatIxs(await px.ixs.buildWithdrawIxs({ authority: u.a.authority.toBase58(), traderPdaIndex: 0, traderSubaccountIndex: sub, amount: 1_000_000n })).map(V.toWeb3));
+      assert.ok(!(await env.send(`delegate withdraw sub${sub} after the move`, wd, [u.user])).ok, `withdraw sub${sub} rejected`);
+    }
+    assert.equal((await V.collateralOf(env.chain, u.a)).total, moved.total, "nothing left Phoenix");
+
+    // withdraw_profit asking for the profit + $1 (would leave $1 less than the advance): refused, nothing moves.
+    const greedy = await env.send("withdraw_profit: profit + $1", [await V.withdrawProfitIx(env.chain, u.a, profit + 1_000_000n, ADVANCE - 1_000_000n)], [u.user]);
+    assert.ok(failedWith(greedy, 6010), greedy.err);
+    assert.equal((await V.collateralOf(env.chain, u.a)).total, moved.total);
+    const usdc0 = await bal(env, u.a.userUsdc);
+    await env.mustSend("withdraw_profit: exactly the profit", [await V.withdrawProfitIx(env.chain, u.a, profit, ADVANCE)], [u.user]);
+    assert.equal((await bal(env, u.a.userUsdc)) - usdc0, profit);
+    const afterW = await V.collateralOf(env.chain, u.a);
+    assert.equal(afterW.total, ADVANCE, "the advance stays in Phoenix");
+    log(`delegate withdraw from sub0 and sub1 rejected; withdraw_profit of profit + $1 refused (post-check, total would fall below the advance); exact profit $${usd(profit)} paid, $${usd(afterW.total)} stays`);
+
+    // Can the delegate move it back (parent -> isolated)?
+    await toParent(u);
+    const back = asDelegate(u, V.flatIxs(await px.ixs.buildTransferCollateral({ authority: u.a.authority.toBase58() as any, traderPdaIndex: 0, srcSubaccountIndex: 0, dstSubaccountIndex: 1, amount: 10_000_000n })).map(V.toWeb3));
+    const rb = await env.send("delegate: parent -> isolated", back, [u.user]);
+    const cb = await V.collateralOf(env.chain, u.a);
+    assert.equal(cb.total, ADVANCE, "total unchanged either way");
+    if (rb.ok) { assert.equal(cb.c1, 10_000_000n); log(`delegate moved $10 back parent -> isolated: sub0 $${usd(cb.c0)}, sub1 $${usd(cb.c1)}`); }
+    else log(`delegate could NOT move parent -> isolated: ${(rb.logs.find((l) => /rror|uthority|failed/.test(l)) ?? rb.err ?? "").slice(0, 140)}`);
+
+    // Exit with collateral in the parent: the quote counts both accounts; exit pays the quote; all USDC accounted for.
+    if (cb.c1 > 0n) await toParent(u);
+    const q = await V.exitQuote(env.chain, u.a, u.user);
+    assert.equal(q.usdc, ADVANCE, "exit quote counts the parent's collateral");
+    const pool = V.addresses(PROGRAM_ID, env.admin.publicKey);
+    const pu0 = await bal(env, pool.poolUsdc), uu0 = await bal(env, u.a.userUsdc), uj0 = await bal(env, u.a.userJito);
+    await env.mustSend("unwind(exit)", [await V.unwindIx(env.chain, u.a, u.user.publicKey, "exit", q.jitosolToUser)], [u.user]);
+    await env.mustSend("exit", [V.exitIx(u.a, q.jitosolToUser)], [u.user]);
+    const toPool = (await bal(env, pool.poolUsdc)) - pu0, toUser = (await bal(env, u.a.userUsdc)) - uu0;
+    assert.equal(toPool + toUser, ADVANCE, "all USDC from both accounts paid out");
+    assert.equal(toPool, q.usdcToPool);
+    assert.ok((await bal(env, u.a.userJito)) - uj0 >= q.jitosolToUser);
+    log(`exit with collateral in the parent: quote counted $${usd(q.usdc)}; pool got $${usd(toPool)}, user $${usd(toUser)}; JitoSOL back >= quote ${sol(q.jitosolToUser)}`);
+
+    // B: settle with collateral in the parent.
+    const b = await newUser(env, DEPOSIT);
+    await openAndFund(env, b, ADVANCE);
+    const mb = await toParent(b);
+    await env.growRate(300n);
+    const r = await env.stakeRate();
+    const v = (await V.vaultState(env.chain, b.a))!;
+    const bu0 = await bal(env, b.a.userUsdc), bj0 = await bal(env, b.a.userJito);
+    await unwindAndSettle(env, b, await settleKeeper(env));
+    assert.equal((await bal(env, b.a.userUsdc)) - bu0, mb.total, "settle returns the parent's collateral to the user");
+    assert.ok(value((await bal(env, b.a.userJito)) - bj0, r) >= v.depositValue, "user's JitoSOL worth >= deposit");
+    log(`settle with collateral in the parent: user got $${usd(mb.total)} USDC and JitoSOL worth >= the deposit value`);
+  } finally { env.close(); }
+});
