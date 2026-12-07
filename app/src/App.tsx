@@ -87,7 +87,9 @@ export default function App() {
     const r = await chain.send(pending, ixs, [wallet!.kp, ...extra]);
     if (r.ok) { upd(id, { text: done, status: "ok", sig: r.sig }); return r; }
     const e = explain(r);
-    upd(id, { text: e.message, status: "fail", sig: r.sig, detail: pending.replace(/…$/, "") });
+    // 6016 (price moved past the exit tolerance): the exit panel says so inline with a fresh quote, so no toast.
+    if (e.code === 6016) setToasts((x) => x.filter((y) => y.id !== id));
+    else upd(id, { text: e.message, status: "fail", sig: r.sig, detail: pending.replace(/…$/, "") });
     throw e;
   };
   const run = async (what: string, fn: () => Promise<void>) => {
@@ -129,7 +131,7 @@ export default function App() {
               ))}
             </div>
             {tab === "trade" && <TradeScreen st={st} busy={busy} paused={paused} onTrade={(side, size, close) => run(close ? "Closing your position…" : "Placing your order…", () => trade(side, size, close))} />}
-            {tab === "status" && <StatusScreen st={st} busy={busy} paused={paused} payer={wallet!.kp} onWithdraw={() => run("Withdrawing profit…", withdrawProfit)} onSettle={() => run("Settling…", settle)} onExit={(q) => run("Exiting early…", () => confirmExit(q))} />}
+            {tab === "status" && <StatusScreen st={st} busy={busy} paused={paused} payer={wallet!.kp} onWithdraw={() => run("Withdrawing profit…", withdrawProfit)} onSettle={() => run("Settling…", settle)} onExit={exitFromPanel} />}
             {tab === "projection" && <section className="section"><Projection depositValue={v!.depositValue} target={v!.target} grown={growthOf(st)} /></section>}
           </>
         )}
@@ -195,6 +197,15 @@ export default function App() {
       s = (await refresh())!;
     }
     if (s.vault!.status === V.ST.UNWOUND_SETTLE) await send("Settling…", "Settled: your JitoSOL is back", [V.settleIx(s.a, wallet!.kp.publicKey)]);
+  }
+  // Returns true when the vault refused the exit because the price moved (6016): nothing changed, and the exit
+  // panel stays open with a fresh quote instead of an error.
+  async function exitFromPanel(q: Split) {
+    let moved = false;
+    await run("Exiting early…", async () => {
+      try { await confirmExit(q); } catch (e) { if (e instanceof AppError && e.code === 6016) { moved = true; return; } throw e; }
+    });
+    return moved;
   }
   async function confirmExit(q: Split) {
     const minBack = q.jitosolToUser - (q.jitosolToUser * EXIT_TOLERANCE_BPS) / 10_000n;
@@ -415,7 +426,7 @@ function TradeScreen({ st, busy, paused, onTrade }: { st: State; busy: string | 
 }
 
 // ------------------------------------------------------------------ status: meter, profit, settle, binding exit
-function StatusScreen({ st, busy, paused, payer, onWithdraw, onSettle, onExit }: { st: State; busy: string | null; paused: boolean; payer: Keypair; onWithdraw: () => void; onSettle: () => void; onExit: (q: Split) => void }) {
+function StatusScreen({ st, busy, paused, payer, onWithdraw, onSettle, onExit }: { st: State; busy: string | null; paused: boolean; payer: Keypair; onWithdraw: () => void; onSettle: () => void; onExit: (q: Split) => Promise<boolean> }) {
   const v = st.vault!, cfg = st.config!, rate = st.rate!;
   const growth = growthOf(st);
   const pct = Math.min(100, (Number(growth) / Number(v.target || 1n)) * 100);
@@ -428,10 +439,11 @@ function StatusScreen({ st, busy, paused, payer, onWithdraw, onSettle, onExit }:
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState<Split | null>(null);
   const [qErr, setQErr] = useState<string | null>(null);
+  const [moved, setMoved] = useState(false);
   const getQuote = useCallback(async () => {
     try { setQ(await V.exitQuote(chain, st.a, payer)); setQErr(null); } catch (e: any) { setQErr(/stale|0x1774/i.test(String(e)) ? PAUSED : "Couldn't get a quote right now. Try again in a moment."); }
   }, [st.a, payer]);
-  useEffect(() => { if (!open) return; getQuote(); const i = setInterval(getQuote, 4000); return () => clearInterval(i); }, [open, getQuote]);
+  useEffect(() => { if (!open) { setMoved(false); return; } getQuote(); const i = setInterval(getQuote, 4000); return () => clearInterval(i); }, [open, getQuote]);
   const minBack = q ? q.jitosolToUser - (q.jitosolToUser * EXIT_TOLERANCE_BPS) / 10_000n : 0n;
   return (
     <>
@@ -462,6 +474,7 @@ function StatusScreen({ st, busy, paused, payer, onWithdraw, onSettle, onExit }:
         <p className="small">Your trading balance repays the pool first; anything the rewards haven't covered yet comes from your deposit.</p>
         {!open ? <div><button className="btn btn-tertiary" disabled={!!busy} onClick={() => setOpen(true)}>See what exiting now would return</button></div> : (
           <div className="card stack">
+            {moved && <div className="note paused" role="status">{COPY.EXIT_MOVED}</div>}
             {qErr ? <div className="note paused">{qErr}</div> : !q ? <div className="sk" style={{ height: 90 }} /> : (
               <>
                 <p className="small">Live quote at SOL <span className="num">${(Number(q.price) / 1e6).toFixed(2)}</span>, refreshed every few seconds.</p>
@@ -473,7 +486,7 @@ function StatusScreen({ st, busy, paused, payer, onWithdraw, onSettle, onExit }:
                 <p className="small">{COPY.EXIT_RECEIVE}</p>
                 <p className="worst">You'll receive at least <span className="num">{fmtSol(minBack, 6)}</span> JitoSOL. If the price moves against you before it lands, the exit is refused and nothing changes.</p>
                 {!flat && <p className="problem">Close your position first.</p>}
-                <HoldButton danger label="Hold to exit early" busy={!!busy} disabled={!flat || paused} onConfirm={() => { setOpen(false); onExit(q); }}
+                <HoldButton danger label="Hold to exit early" busy={!!busy} disabled={!flat || paused} onConfirm={async () => { const quoted = q; setMoved(false); if (await onExit(quoted)) { setQ(null); setMoved(true); getQuote(); } else setOpen(false); }}
                   worst={<>You give up the advance. At least <span className="num">{fmtSol(minBack, 6)}</span> of your <span className="num">{fmtSol(v.jitosol, 4)}</span> JitoSOL comes back now. {COPY.D9}</>} />
                 <button className="btn btn-tertiary" onClick={() => setOpen(false)}>Keep my advance</button>
               </>

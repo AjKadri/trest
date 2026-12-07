@@ -2,7 +2,7 @@
 // recover? The real price can't be moved on the shared fork, so for ONE attempt this test raises the quote the app shows
 // by 0.1% inside this browser only (the RPC simulation result for exit_quote). The app then asks the vault for a minimum
 // the vault can't pay, and the vault refuses on-chain with 6016, as it would after a real price move. The interception
-// is then removed and the test records what the user sees and whether a fresh quote is one tap away.
+// is then removed and the test checks the exit panel stays open with the message and a fresh quote, then exits in one hold.
 // Usage: node exit-moved.mjs --out <dir> [--width 1280|375] [--url https://trest-finance.vercel.app/app/]
 import { chromium } from "playwright-core";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -50,26 +50,23 @@ try {
   await shot("1-quote-before-hold");
   await hold(page.getByRole("button", { name: /Hold to exit early/ }));
   inflate = false; out.inflatedResponses = inflated;
-  const err = page.locator(".toast", { hasText: /price moved|refused|minimum/i }).first();
-  await err.waitFor({ timeout: 60_000 });
-  out.errorToast = (await err.innerText()).replace(/\s+/g, " ");
+  // Expected: the exit panel stays open, says the price moved, loads a fresh quote, and the hold button is ready.
+  const moved = page.locator(".note", { hasText: "The SOL price moved since your quote" }).first();
+  await moved.waitFor({ timeout: 60_000 });
+  out.inlineMessage = (await moved.innerText()).replace(/\s+/g, " ");
+  await page.locator(".worst").first().waitFor({ timeout: 30_000 }); // fresh quote loaded
   await page.waitForTimeout(800);
   await shot("2-after-refusal");
+  out.freshQuote = await page.locator(".worst").first().innerText();
+  out.holdButtonReady = await page.getByRole("button", { name: /Hold to exit early/ }).isEnabled();
+  out.toastsAfterRefusal = (await page.locator(".toast").allInnerTexts()).map((t) => t.replace(/\s+/g, " "));
+  out.releasingLineShown = out.toastsAfterRefusal.some((t) => /Releasing from Phoenix/.test(t));
   out.vaultStillActive = await page.getByText("Your rewards are repaying the advance").isVisible();
-  out.quoteButtonVisible = await page.getByRole("button", { name: "See what exiting now would return" }).isVisible().catch(() => false);
-  out.toastButtons = await err.locator("button").allInnerTexts().catch(() => []);
-  // Recovery as the app stands: one tap to a fresh (real) quote, then hold.
-  const reopen = page.getByRole("button", { name: "See what exiting now would return" });
-  if (await reopen.isVisible().catch(() => false)) {
-    await reopen.click();
-    await page.getByRole("button", { name: /Hold to exit early/ }).waitFor({ timeout: 30_000 });
-    await page.waitForTimeout(1500);
-    await shot("3-fresh-quote");
-    await hold(page.getByRole("button", { name: /Hold to exit early/ }));
-    await page.getByText("Early exit done.").waitFor({ timeout: 90_000 });
-    out.recovered = (await page.getByText("Early exit done.").locator("..").innerText()).replace(/\s+/g, " ");
-    await shot("4-exit-done");
-  }
+  // Recovery: one hold on the fresh quote, no other tap.
+  await hold(page.getByRole("button", { name: /Hold to exit early/ }));
+  await page.getByText("Early exit done.").waitFor({ timeout: 90_000 });
+  out.recovered = (await page.getByText("Early exit done.").locator("..").innerText()).replace(/\s+/g, " ");
+  await shot("3-exit-done");
 } catch (e) { out.error = String(e).split("\n")[0]; await shot("error").catch(() => {}); }
 writeFileSync(`${OUT}/${WIDTH}-result.json`, JSON.stringify(out, null, 2));
 console.log(JSON.stringify(out, null, 2));

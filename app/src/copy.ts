@@ -25,6 +25,7 @@ export const COPY = {
   NATIVE_FAQ_Q: "Which stakers can use Trest?",
   NATIVE_FAQ_A: "JitoSOL holders today. Other liquid staking tokens and native stake accounts are next. Plain SOL (staked for you in the same flow) comes later.",
   TRADE_FEE_HINT: "Phoenix charges a 3.5 bps taker fee (about {fee} on this order) and hourly funding. Both come out of your trading balance.",
+  EXIT_MOVED: "The SOL price moved since your quote, so nothing changed. Here's a new quote.",
   EXIT_RECEIVE: "You receive JitoSOL, not SOL. To turn it into SOL, sell it on an exchange (instant, market price) or unstake with Jito (0.1% fee, up to about 2 days).",
 
   MAYA: { jitosol: "76", sol: "100", advance: 150, apy: "4.8%", fee: "3%", solUsd: 61, months: "about 7", cap: "about $172 at SOL ≈ $61" },

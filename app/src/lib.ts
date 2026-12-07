@@ -39,7 +39,7 @@ export function clearWallet() { store.clear(); }
 export const exportKey = (w: Wallet) => bs58.encode(w.kp.secretKey);
 
 // ------------------------------------------------------------------ errors
-export class AppError extends Error { constructor(public kind: "paused" | "reset" | "rate" | "balance" | "rule" | "network" | "other", msg: string) { super(msg); } }
+export class AppError extends Error { constructor(public kind: "paused" | "reset" | "rate" | "balance" | "rule" | "network" | "other", msg: string, public code?: number) { super(msg); } }
 export const PAUSED = "Prices paused, try again in a minute.";
 const VAULT_ERRORS: Record<number, [AppError["kind"], string]> = {
   6000: ["rule", "New advances are paused by the admin."], 6001: ["rule", "You already have an advance open."],
@@ -53,7 +53,7 @@ export function explain(r: { ok: boolean; err?: string; logs: string[] }): AppEr
   const text = `${r.err ?? ""} ${r.logs.join(" ")}`;
   const custom = text.match(/custom program error: 0x([0-9a-f]+)/i);
   const code = custom ? parseInt(custom[1], 16) : null;
-  if (code && VAULT_ERRORS[code]) return new AppError(...VAULT_ERRORS[code]);
+  if (code && VAULT_ERRORS[code]) return new AppError(...VAULT_ERRORS[code], code);
   if (/Failed to fetch|NetworkError|fetch failed|ERR_INTERNET|ECONNREFUSED/i.test(text)) return new AppError("network", NETWORK_DOWN);
   if (/429|Too Many Requests|rate limited/i.test(text)) return new AppError("rate", "Too many requests from your network. Wait a moment and try again.");
   if (/insufficient (funds|lamports)|0x1\b|Attempt to debit an account but found no record/i.test(text)) return new AppError("balance", "Not enough balance for this.");
