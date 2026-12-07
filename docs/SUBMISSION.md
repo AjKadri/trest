@@ -1,6 +1,6 @@
 **Trade perps on Phoenix with an advance on your future staking rewards, while your staked SOL keeps earning.**
 
-[Live app](https://trest-finance.vercel.app/app/) · [Docs](https://trest-finance.vercel.app/docs/) · Demo video ([link and length to come]) · Technical video ([link and length to come]) · Vault program `5ACzNshMjY5EAUC66kmAjtUuKgbh8rAs8vmk3neYmASq` (demo fork)
+[Live app](https://trest-finance.vercel.app/app/) · [Docs](https://trest-finance.vercel.app/docs/) · [README](https://github.com/AjKadri/trest#readme)
 
 ## Who it's for
 
