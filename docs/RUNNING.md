@@ -44,3 +44,14 @@ The unit files are in `infra/systemd/`. `infra/deploy.sh` syncs the code to a se
 
 - Never skip time on the fork: it breaks the Phoenix price freshness checks and the stake pool state.
 - Never re-copy the Phoenix order book after boot: trader IDs would collide with mainnet's.
+
+## Troubleshooting
+
+- **Advances fail with "oracle stale" (vault error 6004).** The oracle sidecar isn't copying. Check its status file and log; it needs the upstream RPC URL in `.env`.
+- **Phoenix panics on a negative oracle age.** The fork's slots run behind mainnet's, so a copied oracle looks like it comes from the future. The sidecar shifts recent mainnet slots into the fork's slot frame before writing (`infra/sidecar.mjs`); restart it if it was stopped for a while.
+- **JitoSOL's rate on the fork stops moving.** The sidecar refreshes the Jito pool account from mainnet when mainnet's `last_update_epoch` is newer, about once per epoch. Its log says when it copied.
+- **Early exit fails with error 6016 (below your minimum).** The SOL price moved between the quote and the transaction. Nothing changed; get a new quote and confirm again.
+- **Boot refuses to start: port in use.** Another process holds the fork's RPC or WebSocket port. Pick free ports in `config.env`; `boot.sh` never takes a port it doesn't own.
+- **A second fork on the same host won't start.** Surfpool also binds a TPU QUIC port (8004 by default) and a studio port. Give the second instance `--tpu-quic-port 0` and its own `--studio-port`.
+- **Trades don't fill.** The demo market maker isn't quoting. Check its status file (`mm.json`) for `quoting: true` and a recent oracle age.
+- **Wallets and positions are gone.** The fork resets daily at 00:00 UTC; everything starts fresh.

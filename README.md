@@ -72,6 +72,25 @@ The one mechanism, in depth: the deposit's SOL value is fixed when the advance o
 
 The fork reads mainnet state through Helius RPC.
 
+## Engineering decisions
+
+- **The vault owns the Phoenix accounts; the user only trades.** Trader accounts belong to a program-derived address of the vault, and the user's wallet is the isolated account's trade-only delegate. Phoenix itself refuses a delegate's withdrawal, so the advance can't leave Phoenix except through the vault (`fund`, `lib.rs:476-506`).
+- **The advance sits in an isolated account.** A loss can't reach past the advance, and every vault check and payout counts both the isolated account and its parent. If someone moves the collateral to the parent by calling Phoenix directly, trading pauses until a profit withdrawal, exit or settlement; nothing is lost, since every payout counts both accounts (test 12). The app never sends that transfer.
+- **Phoenix calls are built by the client and checked by the vault.** The client builds Phoenix instructions with the Phoenix SDK; the vault runs them only if each is on that step's allowlist, then checks balances and the delegate afterwards (`lib.rs:233-247`, `run_inner` at `lib.rs:253`). This keeps the vault small and lets it follow Phoenix's own instruction formats.
+- **The deposit is valued in SOL once, at open.** Only growth in JitoSOL's rate repays the advance, and settlement refuses to run unless the JitoSOL left for the user is worth at least that value (`lib.rs:458`, `lib.rs:357`).
+- **A fixed 3% fee and a 60% cap.** The cap is set so an advance at the cap is still repaid within 12 months if rewards fall faster and yields drop 25% (about 11.7 months; 80% would take about 16.6).
+- **Binding exit quote.** Early exit checks the user's confirmed minimum before anything leaves Phoenix and again at payout; if the price has moved against the user, nothing changes (`lib.rs:554-558`, `lib.rs:622`).
+- **Anyone can settle; only the user can exit.** Once the target is met, any keeper can run settlement, so repayment doesn't depend on the user coming back (`lib.rs:546-547`).
+- **One copy file.** Every user-facing limit and number on the landing page, docs and app comes from `app/src/copy.ts`.
+
+## What works today
+
+**Observed live on the demo fork** (public gateway, fresh test wallet, 7 Dec 2026): deposit 76 JitoSOL and open a $150 advance; fund it into an isolated Phoenix account owned by the vault's PDA with the user as delegate; go long 2 SOL and close; withdraw the profit; leave early with the binding quote (JitoSOL back at least the quote). Also observed live: a second advance while one is open is rejected by the vault; the delegate's withdrawal from the isolated account is rejected by Phoenix; a deposit above the wallet balance is rejected (the app shows "Not enough JitoSOL" before sending); an exit whose price moved past the confirmed minimum is refused and nothing changes. Script: `programs/vault/ts/scripts/protocol-check.ts`.
+
+**Observed on a private fork with simulated reward growth:** settlement. Reward growth is simulated only by raising the Jito stake pool's `total_lamports` (the rate the vault reads) to about 7 months of 4.8% rewards; time, Phoenix, the oracle and the vault are untouched. Settlement is refused one lamport of pool growth before the target, then pays the pool exactly its target in JitoSOL and returns the rest to the user, worth more than the deposit, plus the unused trading balance in USDC. Script: `programs/vault/ts/scripts/settle-check.ts`. On the demo fork, settlement can't happen during a demo: the fork resets daily, long before an advance is repaid.
+
+**Covered by the integration tests only:** a total loss of the advance (test 2), a fall in JitoSOL's rate (test 6), paused config (test 10) and collateral moved to the parent account (test 12).
+
 ## Verify it
 
 - Open the live app at https://trest-finance.vercel.app/app/, click **Try without a wallet**, hold to take the default advance and hold to go long. Then open the landing page's **Proof** section. Its rows are transactions from an automated run on today's fork; each opens the in-app transaction view, read from the fork's own RPC, with a copy button for the signature.
@@ -90,6 +109,8 @@ cargo test --lib
 cd ts && npm ci
 npm test
 ```
+
+No secrets are needed to check the build. The tests read only the cloned fixtures, and the end-to-end browser flow runs against the public demo from a fresh clone: `cd tools/e2e && npm ci && node flow.mjs --width 1280 --pace fast --out out` (needs Chrome).
 
 Running the fork, gateway and app yourself is described in [docs/RUNNING.md](docs/RUNNING.md).
 
