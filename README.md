@@ -6,7 +6,7 @@
 
 ## Who it's for
 
-SOL stakers who want to trade without unstaking or selling. Staked SOL earns, but it can't be used as trading collateral: using it means unstaking (up to about 2 days to cool down) or selling it, and then it stops earning.
+SOL stakers who want to trade without putting their stake on the line. Trest lets you trade with an advance on your stake's future rewards; the most you can lose is that advance.
 
 ## Try it in about a minute
 

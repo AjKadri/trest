@@ -20,7 +20,7 @@ export const COPY = {
   PRINCIPAL: "When rewards have repaid the advance, your JitoSOL comes back, worth at least what you deposited (measured in SOL at the start).",
   REWARD_TICK: "≈ +{perEpoch} SOL every epoch (about 2 days)",
   ESTIMATE_NOTE: "Estimate assumes staking rewards keep falling as voted. Shown to the month.",
-  PROBLEM: "Staked SOL earns, but it can't be used as trading collateral. Using it means unstaking (up to about 2 days to cool down) or selling it, and then it stops earning.",
+  PROBLEM: "Staked SOL earns, but trading with it puts it at risk. Post it as margin or borrow against it and a bad trade can liquidate the stake itself. Unstake or sell it, and it stops earning.",
   NATIVE_FAQ_Q: "Which stakers can use Trest?",
   NATIVE_FAQ_A: "JitoSOL holders today. Other liquid staking tokens and native stake accounts are next. Plain SOL (staked for you in the same flow) comes later.",
   TRADE_FEE_HINT: "Phoenix charges a 3.5 bps taker fee (about {fee} on this order) and hourly funding. Both come out of your trading balance.",
