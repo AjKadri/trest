@@ -59,6 +59,7 @@ export const COPY = {
     mainnet1: "A mainnet launch needs a funded advance pool.",
     mainnet2: "It also needs Phoenix's standard onboarding for accounts owned by a program. On this demo, a stand-in step does that.",
     mainnet3: "And an independent audit of the vault program.",
+    mainnet4: "Connecting your own wallet comes with the mainnet launch.",
   },
 } as const;
 
