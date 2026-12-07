@@ -13,7 +13,7 @@ const sigs = (await rpc("getSignaturesForAddress", [user.toBase58(), { limit: 40
 for (const x of sigs) {
   const t = await rpc("getTransaction", [x.signature, { encoding: "json", maxSupportedTransactionVersion: 0 }]);
   const logs: string[] = t?.meta?.logMessages ?? [];
-  const what = logs.some((l) => /DepositSol/.test(l)) ? "stake SOL->JitoSOL" : (logs.map((l) => l.match(/Program log: (open|fund|unwind\(exit\)|exit|withdraw_profit)|(Place Market Order)/)).filter(Boolean).map((m: any) => m[1] || m[2])[0] ?? "other");
+  const what = (logs.map((l) => l.match(/Program log: (open|fund|unwind\(exit\)|exit|withdraw_profit)|(Place Market Order)/)).filter(Boolean).map((m: any) => m[1] || m[2])[0] ?? "other");
   console.log(what.padEnd(20), x.signature, x.err ? "ERR" : "");
 }
 process.exit(0);

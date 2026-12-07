@@ -1,10 +1,10 @@
 // Full app flow in a fresh Chrome profile (like incognito), recorded to video, with screenshots and timings.
-// Usage: node flow.mjs --width 1280|375 --asset jitosol|sol --pace human|fast --out <dir>
+// Usage: node flow.mjs --width 1280|375 --pace human|fast --out <dir>
 import { chromium } from "playwright-core";
 import { mkdirSync, writeFileSync, renameSync, readdirSync } from "node:fs";
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
-const WIDTH = Number(arg("width", 1280)), ASSET = arg("asset", "jitosol"), PACE = arg("pace", "human"), OUT = arg("out", "out");
+const WIDTH = Number(arg("width", 1280)), ASSET = "jitosol", PACE = arg("pace", "human"), OUT = arg("out", "out");
 const URL = arg("url", "https://trest-finance.vercel.app/app/");
 const mobile = WIDTH < 600;
 mkdirSync(OUT, { recursive: true });
@@ -43,10 +43,6 @@ try {
   log("intro done");
 
   await page.getByText("How much do you want to trade with?").waitFor();
-  if (ASSET === "sol") {
-    await page.getByRole("button", { name: "SOL", exact: true }).click();
-    await page.waitForTimeout(500);
-  }
   await pause(3500); // reads the deposit and advance
   const holdTake = page.getByRole("button", { name: /Hold to take/ });
   await holdTake.scrollIntoViewIfNeeded();
@@ -110,7 +106,7 @@ try {
     for (const x of sigs) {
       const t = await rpc("getTransaction", [x.signature, { encoding: "json", maxSupportedTransactionVersion: 0 }]);
       const logs = t?.meta?.logMessages ?? [];
-      const what = logs.some((l) => /DepositSol/.test(l)) ? "stake SOL->JitoSOL" : (logs.map((l) => l.match(/Program log: (open|fund|unwind\(exit\)|exit|withdraw_profit)|(Place Market Order)|(CreateIdempotent)/)).filter(Boolean).map((m) => m[1] || m[2] || m[3])[0] ?? "other");
+      const what = (logs.map((l) => l.match(/Program log: (open|fund|unwind\(exit\)|exit|withdraw_profit)|(Place Market Order)|(CreateIdempotent)/)).filter(Boolean).map((m) => m[1] || m[2] || m[3])[0] ?? "other");
       out.push(`${what.padEnd(22)} ${x.signature}${x.err ? " ERR" : ""}`);
     }
     return { wallet: pk, sigs: out };
