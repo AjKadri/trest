@@ -28,7 +28,7 @@ Before you confirm the advance, the app shows one summary:
 | Trading balance | $150.00 |
 | Max loss | $150.00 of future rewards |
 | Fee | 3%, repaid from rewards |
-| Your stake | JitoSOL worth at least 100.00 SOL, back around a month shown as an estimate |
+| Your stake | JitoSOL worth at least 100.00 SOL, back around <month> (an estimate) |
 | Leaving early | Repays what rewards haven't covered yet, from your deposit |
 
 The one mechanism, in depth: the deposit's SOL value is fixed when the advance opens (`programs/vault/src/lib.rs:458`). The repayment target is the advance's SOL value at that moment plus the 3% fee (`repayment_target`, `lib.rs:345`). Only growth in the JitoSOL rate pays it. Settlement gives the pool its target in JitoSOL and refuses to run if the JitoSOL left for you would be worth less than your deposit (`settle_split`, `lib.rs:353-359`). If you leave early, the trading balance repays the pool first and only the unpaid part comes from your deposit, at a price you see and lock before confirming (`exit`, `lib.rs:604`; `exit_quote`, `lib.rs:636`). The advance is capped at 60% of 12 months of expected rewards (`advance_cap`, `lib.rs:339`).
