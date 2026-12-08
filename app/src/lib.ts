@@ -1,5 +1,5 @@
 // App data layer: test wallet, gateway API, chain state, error messages, and the vault's math mirrored for display.
-import { Keypair, PublicKey, Transaction } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, Transaction } from "@solana/web3.js";
 import { decodeWithdrawQueueHeader } from "@ellipsis-labs/rise";
 import bs58 from "bs58";
 import { RpcChain } from "@vault/rpc-chain.ts";
@@ -12,6 +12,21 @@ export { V };
 export const API_URL = (import.meta.env.VITE_API_URL || location.origin).replace(/\/$/, "");
 export const RPC_URL = API_URL;
 export const chain = new RpcChain(RPC_URL);
+// A 429 from the gateway is refused before it reaches the chain, so retrying is safe (nothing is sent twice).
+// Retry after 0.5 s, 1 s and 2 s; only if all three retries are refused does the caller see the 429. Every RPC call
+// goes through this, including the Phoenix SDK's own (it uses the global fetch); /api/* calls are not retried.
+const RETRY_429_MS = [500, 1000, 2000];
+const baseFetch = globalThis.fetch.bind(globalThis);
+async function fetchRetry429(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  for (let i = 0; ; i++) {
+    const r = await baseFetch(input, init);
+    if (r.status !== 429 || i >= RETRY_429_MS.length) return r;
+    await new Promise((res) => setTimeout(res, RETRY_429_MS[i]));
+  }
+}
+const isRpc = (input: RequestInfo | URL) => (typeof input === "string" ? input : input instanceof URL ? input.href : input.url).replace(/\/$/, "") === RPC_URL;
+globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => (isRpc(input) ? fetchRetry429(input, init) : baseFetch(input, init))) as typeof fetch;
+chain.conn = new Connection(RPC_URL, { commitment: "confirmed", fetch: fetchRetry429, disableRetryOnRateLimit: true });
 chain.quiet = true;
 export const EXPLORER = (sig: string) => `https://explorer.solana.com/tx/${sig}?cluster=custom&customUrl=${encodeURIComponent(RPC_URL)}`;
 const WITHDRAW_QUEUE = new PublicKey("3c3NTwpg7yW91FxijkHBXwVH1xUifun3Z8TC5eW5Si3K");

@@ -38,6 +38,7 @@ export default function App() {
   const refreshHealth = useCallback(async () => {
     try {
       const r = await fetch(`${API_URL}/health`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+      if (r.status === 429) return; // rate limited: the gateway is up, keep the last health
       setHealth(await r.json()); setNetFails(0);
     } catch { setNetFails((n) => n + 1); }
   }, []);
