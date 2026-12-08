@@ -85,13 +85,35 @@ export default function App() {
   };
   const send = async (pending: string, done: string, ixs: TransactionInstruction[], extra: Keypair[] = []) => {
     const id = toast({ text: pending, status: "pending" });
-    const r = await chain.send(pending, ixs, [wallet!.kp, ...extra]);
+    let r = await chain.send(pending, ixs, [wallet!.kp, ...extra]);
+    // The 30 s confirmation wait ran out: that says nothing about the outcome. Look the transaction up by signature
+    // until it is found, or until it can no longer land (a fork blockhash expires after ~150 blocks, about 40 s).
+    // Never resent: a retry by the user re-reads the chain first.
+    if (!r.ok && /not confirmed in|block height exceeded/i.test(r.err ?? "")) {
+      const sig = r.err!.match(/signature ([1-9A-HJ-NP-Za-km-z]{80,90})/)?.[1];
+      if (sig) {
+        const found = await findBySignature(sig);
+        if (found === null) { upd(id, { text: COPY.TX_EXPIRED, status: "fail", detail: pending.replace(/…$/, "") }); throw new AppError("other", COPY.TX_EXPIRED); }
+        const custom = (found as any)?.InstructionError?.[1]?.Custom;
+        r = found === "ok" ? { ...r, ok: true, sig } : { ...r, sig, err: custom !== undefined ? `custom program error: 0x${custom.toString(16)}` : JSON.stringify(found) };
+      }
+    }
     if (r.ok) { upd(id, { text: done, status: "ok", sig: r.sig }); return r; }
     const e = explain(r);
     // 6016 (price moved past the exit tolerance): the exit panel says so inline with a fresh quote, so no toast.
     if (e.code === 6016) setToasts((x) => x.filter((y) => y.id !== id));
     else upd(id, { text: e.message, status: "fail", sig: r.sig, detail: pending.replace(/…$/, "") });
     throw e;
+  };
+  // "ok" if it landed, its error if it landed and failed, null if it can no longer land.
+  const findBySignature = async (sig: string): Promise<"ok" | object | null> => {
+    for (const until = Date.now() + 60_000; Date.now() < until; await new Promise((res) => setTimeout(res, 2000))) {
+      try {
+        const st = (await chain.conn.getSignatureStatuses([sig], { searchTransactionHistory: true })).value[0];
+        if (st?.confirmationStatus === "confirmed" || st?.confirmationStatus === "finalized") return st.err ? (st.err as object) : "ok";
+      } catch { /* keep looking */ }
+    }
+    return null;
   };
   const run = async (what: string, fn: () => Promise<void>) => {
     setBusy(what); setError(null);
