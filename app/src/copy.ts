@@ -26,6 +26,10 @@ export const COPY = {
   NATIVE_FAQ_A: "JitoSOL holders today. Other liquid staking tokens and native stake accounts are next. Plain SOL (staked for you in the same flow) comes later.",
   TRADE_FEE_HINT: "Phoenix charges a 3.5 bps taker fee (about {fee} on this order) and hourly funding. Both come out of your trading balance.",
   EXIT_MOVED: "The SOL price moved since your quote, so nothing changed. Here's a new quote.",
+  ADV_PROGRESS_TITLE: "Taking your advance",
+  ADV_STEP_LOCK: "Locking your deposit",
+  ADV_STEP_APPROVE: "Approving your trading account",
+  ADV_STEP_FUND: "Funding your advance",
   TX_EXPIRED: "This didn't go through in time, so nothing changed. Try again.",
   EXIT_RECEIVE: "You receive JitoSOL, not SOL. To turn it into SOL, sell it on an exchange (instant, market price) or unstake with Jito (0.1% fee, up to about 2 days).",
 

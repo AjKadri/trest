@@ -35,6 +35,8 @@ export default function App() {
   // ---------------------------------------------------------------- polling
   // Network state: consecutive failures to reach the gateway (/health). Never fail silently.
   const [netFails, setNetFails] = useState(0);
+  // Advance flow in flight: [step, label]. While set, progress shows instead of the "Finish taking your advance" banner.
+  const [advStep, setAdvStep] = useState<[number, string] | null>(null);
   const refreshHealth = useCallback(async () => {
     try {
       const r = await fetch(`${API_URL}/health`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
@@ -136,6 +138,12 @@ export default function App() {
       {exitResult && <ExitDone r={exitResult} onView={setTxView} onClose={() => setExitResult(null)} />}
       {intro && idle ? <Intro onDone={() => { try { localStorage.setItem(INTRO_KEY, "1"); } catch { /* ignore */ } setIntro(false); }} />
         : !st || !programId ? (netDown ? <NetworkDown /> : <Loading />)
+        : advStep && (idle || v!.status === V.ST.DEPOSITED) ? (
+          <section className="section stack">
+            <h2>{COPY.ADV_PROGRESS_TITLE}</h2>
+            <p className="lede" role="status" aria-live="polite">{advStep[1]}, step {advStep[0]} of 3…</p>
+          </section>
+        )
         : idle ? <DepositAdvance st={st} busy={busy} paused={paused} onConfirm={(amount, advance) => run("Taking your advance…", () => takeAdvance(amount, advance))} />
         : v!.status === V.ST.DEPOSITED ? (
           <section className="section stack">
@@ -173,10 +181,14 @@ export default function App() {
 
   // ---------------------------------------------------------------- flows (each step re-reads the chain first, so retries never double)
   async function takeAdvance(amount: bigint, advance: bigint) {
+    try { await takeAdvanceSteps(amount, advance); await refresh(); } finally { setAdvStep(null); }
+  }
+  async function takeAdvanceSteps(amount: bigint, advance: bigint) {
     let s = (await refresh())!;
     const a = s.a;
     if (!s.vault || s.vault.status === V.ST.IDLE) {
       const jitosol = amount;
+      setAdvStep([1, COPY.ADV_STEP_LOCK]);
       if (jitosol > s.jitosol) throw new AppError("balance", "Not enough JitoSOL for this deposit.");
       const need = V.prepareIxs(a);
       const infos = await chain.conn.getMultipleAccountsInfo(need.map((ix) => ix.keys[1].pubkey));
@@ -186,12 +198,14 @@ export default function App() {
       s = (await refresh())!;
     }
     if (s.vault!.status === V.ST.DEPOSITED) {
+      setAdvStep([2, COPY.ADV_STEP_APPROVE]);
       if (!(await V.isOnboarded(chain, a))) {
         const id = toast({ text: "Approving your trading account…", status: "pending" });
         try { const r = await api("/api/onboard", { pubkey: wallet!.kp.publicKey.toBase58() }); upd(id, { text: "Trading account approved", status: "ok", sig: r.signature ?? null, detail: "Fork-only setup step." }); }
         catch (e: any) { upd(id, { status: "fail", text: e.message }); throw e; }
       }
       s = (await refresh())!;
+      setAdvStep([3, COPY.ADV_STEP_FUND]);
       if (s.vault!.status === V.ST.DEPOSITED) await send("Funding your advance…", `Advance of ${fmtUsd(s.vault!.advanceUsdc)} ready to trade`, [await V.fundIx(chain, a, s.vault!.advanceUsdc)]);
       setTab("trade");
     }
