@@ -35,7 +35,7 @@ Who funds it: on this demo, Trest seeds the pool with fork USDC. On mainnet, USD
 
 - **Phoenix:** each user's trader accounts are owned by the vault program's PDA. Funding moves USDC into an isolated subaccount and makes the user's wallet its trade-only delegate; the vault then checks collateral, balances and the delegate itself (`lib.rs:500`). The delegate can move collateral from the isolated account to its parent, but can't move it back or withdraw it (confirmed with the Phoenix team on 7 Dec 2026); the vault's checks count both accounts.
 - **Jito:** JitoSOL is the only deposit. The vault reads the stake pool's rate from the pool account; that on-chain number values the deposit and measures the rewards that repay the advance.
-- **Why Solana:** on-chain perps with program-owned subaccounts and delegate rules, a liquid staking token any program can read, and cross-program calls that let one vault instruction drive both under its own checks. The full loop is six transactions from the user's wallet.
+- **Why Solana:** on-chain perps with program-owned subaccounts and delegate rules, a liquid staking token any program can read, and cross-program calls so one vault instruction drives both under its checks. Seven transactions: prepare, deposit, fund, open, close, release, exit.
 
 ## Architecture
 
