@@ -11,6 +11,9 @@ import * as V from "../client.ts";
 const BASE = ((process.argv[2]?.startsWith("http") ? process.argv[2] : undefined) ?? process.env.GATEWAY_URL ?? "https://trest-api.ajkadri.dev").replace(/\/$/, "");
 const opt = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const USERS = Number(opt("users", "10")), LABEL = opt("label", `${USERS}-users`);
+// --pause 3-5: think time in seconds between steps, like a person reading the screen (default none).
+const [PAUSE_MIN, PAUSE_MAX] = opt("pause", "0-0").split("-").map(Number);
+const think = () => new Promise((r) => setTimeout(r, (PAUSE_MIN + Math.random() * (PAUSE_MAX - PAUSE_MIN)) * 1000));
 const DEPOSIT = 76_000_000_000n, ADVANCE = 150_000_000n, SIZE = "2";
 const health = async () => (await (await fetch(`${BASE}/health`)).json()) as any;
 const post = async (p: string, b: unknown) => { const r = await fetch(`${BASE}${p}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }); return { status: r.status, body: (await r.json().catch(() => ({}))) as any }; };
@@ -42,11 +45,26 @@ const steps: { user: number; step: string; ms: number; ok: boolean; error?: stri
 async function step(user: number, name: string, fn: () => Promise<{ ok: boolean; error?: string }>) {
   const s = Date.now();
   let r: { ok: boolean; error?: string };
-  try { r = await fn(); } catch (e: any) { r = { ok: false, error: String(e?.message ?? e).slice(0, 160) }; }
+  try { r = await fn(); } catch (e: any) { r = { ok: false, error: String(e?.message ?? e).slice(0, 400) }; }
   steps.push({ user, step: name, ms: Date.now() - s, ...r });
   if (!r.ok) throw new Error(`${name}: ${r.error}`);
+  await think();
 }
-const tx = async (ixs: any[], kp: Keypair) => { const r = await chain.send("", ixs, [kp]); return { ok: r.ok, error: r.ok ? undefined : (r.logs.find((l) => /Error|error|failed|insufficient/.test(l)) ?? r.err ?? "").slice(0, 160) }; };
+// A confirmation timeout says nothing about the outcome: look the signature up, as the app does, before counting it.
+let timeoutsResolved = 0;
+async function resolveTimeout(err: string): Promise<{ ok: boolean; error?: string } | null> {
+  const sig = err.match(/signature ([1-9A-HJ-NP-Za-km-z]{80,90})/)?.[1];
+  if (!sig) return null;
+  for (let t = 0; t < 45; t++) {
+    const st = (await chain.conn.getSignatureStatuses([sig], { searchTransactionHistory: true })).value[0];
+    if (st && (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized")) { timeoutsResolved++; return st.err ? { ok: false, error: JSON.stringify(st.err) } : { ok: true }; }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return { ok: false, error: `not confirmed after 120 s: ${sig}` };
+}
+const tx = async (ixs: any[], kp: Keypair) => { const r0 = await chain.send("", ixs, [kp]);
+  if (!r0.ok && /not confirmed in/.test(r0.err ?? "")) { const v = await resolveTimeout(r0.err!); if (v) return v; }
+  const r = r0; return { ok: r.ok, error: r.ok ? undefined : (r.logs.find((l) => /Error|error|failed|insufficient/.test(l)) ?? r.err ?? "").slice(0, 160) }; };
 const http = (r: { status: number; body: any }) => ({ ok: r.status === 200, error: r.status === 200 ? undefined : `http ${r.status} ${r.body?.error ?? ""}` });
 
 async function user(i: number) {
@@ -72,8 +90,8 @@ async function user(i: number) {
       return last;
     });
     await step(i, "exit", async () => tx([V.exitIx(a, minBack)], kp));
-    return { user: i, ok: true, ms: Date.now() - s };
-  } catch (e: any) { return { user: i, ok: false, ms: Date.now() - s, error: String(e.message).slice(0, 200) }; }
+    return { user: i, wallet: kp.publicKey.toBase58(), ok: true, ms: Date.now() - s };
+  } catch (e: any) { return { user: i, wallet: kp.publicKey.toBase58(), ok: false, ms: Date.now() - s, error: String(e.message).slice(0, 400) }; }
 }
 
 // Health monitor: market maker and trading check every 5 s while the users run.
@@ -98,7 +116,7 @@ for (const st of steps) {
 }
 const stepSummary = Object.fromEntries(Object.entries(byStep).map(([k, b]: any) => [k, { n: b.n, failed: b.failed, p50ms: pct(b.ms, 50), p95ms: pct(b.ms, 95), maxMs: Math.max(...b.ms), errors: [...new Set(b.errors)].slice(0, 3) }]));
 const summary = {
-  label: LABEL, gateway: BASE, users: USERS, completed: results.filter((r) => r.ok).length, http429Retries: rate429, http429GaveUp: rate429GaveUp, unhandledRejections: unhandled,
+  label: LABEL, gateway: BASE, users: USERS, completed: results.filter((r) => r.ok).length, http429Retries: rate429, http429GaveUp: rate429GaveUp, confirmTimeoutsResolved: timeoutsResolved, pauseSeconds: `${PAUSE_MIN}-${PAUSE_MAX}`, unhandledRejections: unhandled,
   wallSeconds: Math.round((Date.now() - t0) / 1000), flowSeconds: { p50: pct(results.map((r) => r.ms), 50)! / 1000, max: Math.max(...results.map((r) => r.ms)) / 1000 },
   failures: results.filter((r) => !r.ok),
   steps: stepSummary,
