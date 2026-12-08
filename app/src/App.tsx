@@ -93,7 +93,7 @@ export default function App() {
       const sig = r.err!.match(/signature ([1-9A-HJ-NP-Za-km-z]{80,90})/)?.[1];
       if (sig) {
         const found = await findBySignature(sig);
-        if (found === null) { upd(id, { text: COPY.TX_EXPIRED, status: "fail", detail: pending.replace(/…$/, "") }); throw new AppError("other", COPY.TX_EXPIRED); }
+        if (found === null) { upd(id, { text: COPY.TX_EXPIRED, status: "fail", detail: `${pending.replace(/…$/, "")} · stopped` }); throw new AppError("other", COPY.TX_EXPIRED); }
         const custom = (found as any)?.InstructionError?.[1]?.Custom;
         r = found === "ok" ? { ...r, ok: true, sig } : { ...r, sig, err: custom !== undefined ? `custom program error: 0x${custom.toString(16)}` : JSON.stringify(found) };
       }
