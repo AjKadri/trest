@@ -59,7 +59,26 @@ function bucket(ratePerSec, burst) {
     b.tokens -= cost; m.set(ip, b); return true;
   };
 }
-const rpcLimit = bucket(20, 60);            // 20 RPC calls/s, burst 60
+const ipRpcLimit = bucket(60, 180);         // 60 RPC calls/s per IP, burst 180 (a judging room may share one IP)
+// Global ceiling across all IPs, so many clients together can't overload the fork. Checked after the per-IP limit,
+// so calls one IP has already been refused for don't use up everyone's share.
+const GLOBAL_RPC_PER_SEC = Number(process.env.GLOBAL_RPC_PER_SEC ?? 200);
+const globalRpcLimit = bucket(GLOBAL_RPC_PER_SEC, GLOBAL_RPC_PER_SEC * 2);
+const rpcStats = { sec: 0, n: 0, peak: 0, ipRefused: 0, globalRefused: 0 };
+function rpcLimit(ip, n = 1) {
+  if (!ipRpcLimit(ip, n)) { rpcStats.ipRefused += n; return false; }
+  if (!globalRpcLimit("*", n)) { rpcStats.globalRefused += n; return false; }
+  const s = Math.floor(Date.now() / 1000);
+  if (s !== rpcStats.sec) { rpcStats.sec = s; rpcStats.n = 0; }
+  rpcStats.n += n; rpcStats.peak = Math.max(rpcStats.peak, rpcStats.n);
+  return true;
+}
+// One line a minute while there is traffic: peak accepted RPC calls in any one second, and calls refused.
+setInterval(() => {
+  if (rpcStats.peak || rpcStats.ipRefused || rpcStats.globalRefused)
+    console.log(`rpc peak=${rpcStats.peak}/s refused per-ip=${rpcStats.ipRefused} global=${rpcStats.globalRefused} (ceiling ${GLOBAL_RPC_PER_SEC}/s)`);
+  rpcStats.peak = rpcStats.ipRefused = rpcStats.globalRefused = 0;
+}, 60_000).unref();
 const provisionLimit = bucket(20 / 3600, 20); // 20 new wallets per IP per hour (the app reuses a stored wallet)
 const onboardLimit = bucket(15 / 3600, 15); // 15 per IP per hour (a judging room may share one IP)
 const healthLimit = bucket(2, 10);
