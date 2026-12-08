@@ -70,7 +70,7 @@ The one mechanism, in depth: the deposit's SOL value is fixed when the advance o
 | Demo market maker | Quotes SOL-PERP around the live oracle price on the fork | `infra/fork-tools/mm.ts` |
 | Reset job | Rebuilds the fork daily at 00:00 UTC and redeploys the vault | `infra/reset.sh`, `infra/boot.sh` |
 
-The fork reads mainnet state through Helius RPC.
+**Infrastructure: Helius.** The demo fork reads all mainnet state through Helius RPC: the fork itself, the Phoenix oracle copies every few seconds, and the Jito pool refresh each epoch. Thanks to Helius for the hackathon Developer plan.
 
 ## Engineering decisions
 
