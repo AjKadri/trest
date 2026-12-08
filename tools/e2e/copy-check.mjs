@@ -2,8 +2,9 @@
 // Usage: node copy-check.mjs <url> [proof.json]
 import { chromium } from "playwright-core";
 import { readFileSync } from "node:fs";
+const VPS = process.env.TREST_VPS ?? "trest-api.ajkadri.dev"; // the server behind the old trest.ajkadri.dev names
 const [url, proof] = process.argv.slice(2);
-const b = await chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP trest.ajkadri.dev 2.29.11.26, MAP rpc.trest.ajkadri.dev 2.29.11.26"] });
+const b = await chromium.launch({ channel: "chrome", headless: true, args: [`--host-resolver-rules=MAP trest.ajkadri.dev ${VPS}, MAP rpc.trest.ajkadri.dev ${VPS}`] });
 const p = await b.newPage();
 if (proof) await p.route("**/api/proof", (r) => r.fulfill({ contentType: "application/json", body: readFileSync(proof, "utf8") }));
 await p.goto(url, { waitUntil: "networkidle" });

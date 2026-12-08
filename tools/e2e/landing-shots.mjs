@@ -2,11 +2,12 @@
 // Usage: node landing-shots.mjs --url <site url> --width 1280|375 --out <dir> [--record] [--proof <json file>] [--resolve]
 import { chromium } from "playwright-core";
 import { mkdirSync, readFileSync, readdirSync, renameSync } from "node:fs";
+const VPS = process.env.TREST_VPS ?? "trest-api.ajkadri.dev"; // the server behind the old trest.ajkadri.dev names
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const URL = arg("url"), WIDTH = Number(arg("width", 1280)), OUT = arg("out", "out"), RECORD = process.argv.includes("--record"), PROOF = arg("proof");
 const mobile = WIDTH < 600, size = mobile ? { width: 375, height: 812 } : { width: 1280, height: 860 };
 mkdirSync(OUT, { recursive: true });
-const args = process.argv.includes("--resolve") ? ["--host-resolver-rules=MAP trest.ajkadri.dev 2.29.11.26, MAP rpc.trest.ajkadri.dev 2.29.11.26"] : [];
+const args = process.argv.includes("--resolve") ? [`--host-resolver-rules=MAP trest.ajkadri.dev ${VPS}, MAP rpc.trest.ajkadri.dev ${VPS}`] : [];
 const b = await chromium.launch({ channel: "chrome", headless: true, args });
 const ctx = await b.newContext({ viewport: size, deviceScaleFactor: mobile ? 2 : 1, isMobile: mobile, hasTouch: mobile, ...(RECORD ? { recordVideo: { dir: OUT, size } } : {}) });
 const page = await ctx.newPage();

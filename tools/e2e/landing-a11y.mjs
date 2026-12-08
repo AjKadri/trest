@@ -1,8 +1,9 @@
 // Landing check 4: prefers-reduced-motion turns animation off; keyboard-only navigation works (skip link, nav,
 // FAQ toggles, Open app). Usage: node landing-a11y.mjs <site url> [--resolve]
 import { chromium } from "playwright-core";
+const VPS = process.env.TREST_VPS ?? "trest-api.ajkadri.dev"; // the server behind the old trest.ajkadri.dev names
 const url = process.argv[2];
-const args = process.argv.includes("--resolve") ? ["--host-resolver-rules=MAP trest.ajkadri.dev 2.29.11.26, MAP rpc.trest.ajkadri.dev 2.29.11.26"] : [];
+const args = process.argv.includes("--resolve") ? [`--host-resolver-rules=MAP trest.ajkadri.dev ${VPS}, MAP rpc.trest.ajkadri.dev ${VPS}`] : [];
 const b = await chromium.launch({ channel: "chrome", headless: true, args });
 const out = {};
 for (const motion of ["no-preference", "reduce"]) {
