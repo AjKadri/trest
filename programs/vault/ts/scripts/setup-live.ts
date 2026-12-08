@@ -25,7 +25,7 @@ await chain.send("pool_token_accounts", [
   createAssociatedTokenAccountIdempotentInstruction(admin.publicKey, a.poolUsdc, a.pool, USDC),
   createAssociatedTokenAccountIdempotentInstruction(admin.publicKey, a.poolJito, a.pool, JITOSOL),
 ], [admin]);
-const seed = BigInt(process.env.POOL_USDC ?? "100000") * 1_000_000n;
+const seed = BigInt(process.env.POOL_USDC ?? "1000000") * 1_000_000n;
 await cheat("surfnet_setTokenAccount", [a.pool.toBase58(), USDC.toBase58(), { amount: Number(seed) }]); // FORK-ONLY pool seed
 const usdc = await balanceOf(chain, a.poolUsdc);
 const status = { address: a.pool.toBase58(), usdcAta: a.poolUsdc.toBase58(), jitosolAta: a.poolJito.toBase58(), seededUsdc: Number(seed / 1_000_000n), vaultProgram: programId.toBase58(), admin: admin.publicKey.toBase58(), config: { ...cfg } };
