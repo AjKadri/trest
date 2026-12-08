@@ -270,13 +270,14 @@ export default function App() {
 const growthOf = (st: State) => { const x = solValue(st.vault!.jitosol, st.rate!) - st.vault!.depositValue; return x > 0n ? x : 0n; };
 
 // ------------------------------------------------------------------ frame
-function ConfirmSummary({ usd, loss, stakeValue, end }: { usd: bigint; loss: bigint; stakeValue: bigint; end: Date | null }) {
+// repaySol: the advance in SOL (lamports) before the fee: at the live price before opening, at the stored price after.
+function ConfirmSummary({ usd, loss, repaySol, stakeValue, end }: { usd: bigint; loss: bigint; repaySol: bigint; stakeValue: bigint; end: Date | null }) {
   const C = COPY.CONFIRM;
   return (
     <div>
       <dl className="confirm" aria-label="Summary before you confirm">
         <div><dt>{C.balance}</dt><dd className="num">{fmtUsd(usd)}</dd></div>
-        <div><dt>{C.maxLoss}</dt><dd className="num">{fmtUsd(loss)} {C.maxLossOf}</dd></div>
+        <div><dt>{C.maxLoss}</dt><dd className="num">{fmtUsd(loss)} {C.maxLossOf.replace("{sol}", fmtSol(repaySol, 2))}</dd></div>
         <div><dt>{C.fee}</dt><dd className="num">{C.feeOf}</dd></div>
         <div><dt>{C.stake}</dt><dd className="num">{C.stakeBack.replace("{sol}", fmtSol(stakeValue, 2)).replace("{month}", end ? fmtMonth(end) : "the end of the term")}</dd></div>
         <div><dt>{C.early}</dt><dd>{C.earlyValue}</dd></div>
@@ -392,7 +393,7 @@ function DepositAdvance({ st, busy, paused, onConfirm }: { st: State; busy: stri
         <p className="eyebrow">03 · Confirm</p>
         {problems.map((p) => <p key={p} className="problem">{p}</p>)}
         {paused && <div className="note paused">{PAUSED} Prices come from mainnet and are catching up.</div>}
-        <ConfirmSummary usd={advance} loss={advance} stakeValue={depositValue} end={t?.end ?? null} />
+        <ConfirmSummary usd={advance} loss={advance} repaySol={st.price > 0n ? (advance * 1_000_000_000n) / st.price : 0n} stakeValue={depositValue} end={t?.end ?? null} />
         <HoldButton label={`Hold to take ${fmtUsd(advance)} advance`} holdingLabel="Keep holding to confirm…" busy={!!busy} disabled={problems.length > 0 || paused} onConfirm={() => onConfirm(amount, advance)} />
       </section>
     </>
@@ -452,7 +453,7 @@ function TradeScreen({ st, busy, paused, onTrade }: { st: State; busy: string | 
             <p className="small">Notional ≈ <span className="num">${(sz * mark || 0).toFixed(2)}</span> · market order · up to <span className="num">{maxSize}</span> SOL</p>
             <p className="small">{COPY.TRADE_FEE_HINT.replace("{fee}", fmtUsd(Math.round(sz * mark * 0.00035 * 1e6)))}</p>
             {sizeProblem && <p className="problem">{sizeProblem}</p>}
-            <ConfirmSummary usd={coll} loss={coll} stakeValue={v.depositValue} end={term(v.depositValue, v.target, st.config!.apyBps, growthOf(st)).end} />
+            <ConfirmSummary usd={coll} loss={coll} repaySol={v.price > 0n ? (v.advanceUsdc * 1_000_000_000n) / v.price : 0n} stakeValue={v.depositValue} end={term(v.depositValue, v.target, st.config!.apyBps, growthOf(st)).end} />
             <HoldButton label={`Hold to ${side === "buy" ? "go long" : "go short"} ${size} SOL`} busy={!!busy} disabled={paused || !active || !!sizeProblem} onConfirm={() => onTrade(side, sz.toFixed(2))} />
             <p className="small">{COPY.D4}</p>
           </>

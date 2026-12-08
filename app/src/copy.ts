@@ -36,12 +36,12 @@ export const COPY = {
   MAYA: { jitosol: "76", sol: "100", advance: 150, apy: "4.8%", fee: "3%", solUsd: 61, months: "about 7", cap: "about $172 at SOL ≈ $61" },
   CONFIRM: {
     balance: "Trading balance",
-    maxLoss: "Max loss", maxLossOf: "of future rewards",
-    fee: "Fee", feeOf: "3%, repaid from rewards",
+    maxLoss: "Max loss", maxLossOf: "(repaid by about {sol} SOL of rewards, plus the fee)",
+    fee: "Fee", feeOf: "3%, due in full even if you leave early",
     stake: "Your stake", stakeBack: "JitoSOL worth at least {sol} SOL, back around {month}",
     early: "Leaving early", earlyValue: "Repays what rewards haven't covered yet, from your deposit",
   },
-  PROOF_NOTE: "These rows come from an automated test run (20 JitoSOL, 26.30 SOL, a $40 advance), not from Maya's numbers.",
+  PROOF_NOTE: "These rows come from today's automated run (80 JitoSOL deposited, a $25 advance, 0.1 SOL traded), not from Maya's numbers.",
 
   // ---- Docs page (/docs). New sentences, pending approval. ----
   DOCS: {

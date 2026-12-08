@@ -14,7 +14,7 @@ for i in 1 2 3; do
 import json, sys, datetime
 d = json.load(open(sys.argv[1]))
 s = d["sigs"]
-labels = [("open_escrow_20_jitosol", "Deposit 20 JitoSOL (26.30 SOL value) into the vault"), ("fund_advance", "Advance funded into the Phoenix subaccount"),
+labels = [("open_escrow_20_jitosol", "Deposit 80 JitoSOL into the vault"), ("fund_advance", "$25 advance funded into the Phoenix subaccount"),
           ("delegate_open_long_0.1_SOL", "Trade opened on Phoenix (0.1 SOL long)"), ("delegate_close_0.1_SOL", "Trade closed")]
 out = {"at": datetime.datetime.utcnow().isoformat() + "Z", "wallet": d["user"], "vault": d["vault"],
        "txs": [{"label": l, "sig": s[k]} for k, l in labels if s.get(k)],
