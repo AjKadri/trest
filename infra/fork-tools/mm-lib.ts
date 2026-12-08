@@ -25,8 +25,12 @@ export function mmContext(mm: Keypair) {
   async function placeIxs(orders: Order[]) {
     const out = [];
     for (const q of orders) {
-      const packet = await px.orderPackets.buildLimitOrderPacket({ symbol: "SOL", side: q.side, priceUsd: (q.ticks / 100).toFixed(2), baseUnits: String(q.size) });
-      out.push(...(await w3(px.ixs.buildPlaceLimitOrder({ authority: A, symbol: "SOL", orderPacket: packet, traderPdaIndex: 0, traderSubaccountIndex: 0 }))));
+      // Post-only with slide: an order that would cross a resting order is moved to the best price instead of
+      // trading. Without this, bids filled against copied mainnet asks left below a rising mark (and asks against
+      // copied bids), and inventory grew by up to 50 SOL a requote (2,010 SOL long on 8 Dec 2026).
+      const lim = await px.orderPackets.buildLimitOrderPacket({ symbol: "SOL", side: q.side, priceUsd: (q.ticks / 100).toFixed(2), baseUnits: String(q.size) });
+      const packet = { side: lim.side, priceInTicks: lim.priceInTicks, numBaseLots: lim.numBaseLots, clientOrderId: 0n, slide: true, lastValidSlot: null, orderFlags: lim.orderFlags, cancelExisting: false };
+      out.push(...(await w3(px.ixs.buildPlacePostOnlyOrder({ authority: A, symbol: "SOL", orderPacket: packet, traderPdaIndex: 0, traderSubaccountIndex: 0 }))));
     }
     return out;
   }
@@ -76,15 +80,33 @@ export async function oracle() {
 // Quotes around `mid`, kept on the near side of poison orders. If the mark is past a poison ask, every quote is
 // pinned just below it (and above a poison bid), so a buyer meets our asks before the poison order: trading keeps
 // working, at prices up to (mark - poison) away from the mark, until the price comes back or the daily reset.
-export function buildOrders(mid: number, inv: number, poison: Poison, maxInv: number, sizeFactor = 1) {
+// Both sides are always quoted. Past `shrinkAt` SOL of inventory, the side that would add to it is quoted at half
+// size (prices already lean against inventory, see midFor in mm.ts); mm.ts rotates to a fresh account long before
+// inventory could matter.
+export function buildOrders(mid: number, inv: number, poison: Poison, shrinkAt: number, sizeFactor = 1) {
   let m = mid;
   if (m + 1 >= poison.ask) m = poison.ask - 2;
   if (m - 1 <= poison.bid) m = poison.bid + 2;
   const orders: Order[] = [];
   for (const [off, size] of LEVELS) {
-    const s = Math.max(0.1, Math.round(size * sizeFactor * 100) / 100);
-    if (inv < maxInv) orders.push({ side: Side.Bid, ticks: Math.max(Math.min(m - off, poison.ask - 1), poison.bid + 1), size: s });
-    if (inv > -maxInv) orders.push({ side: Side.Ask, ticks: Math.min(Math.max(m + off, poison.bid + 1), poison.ask - 1), size: s });
+    const sz = (k: number) => Math.max(0.1, Math.round(size * sizeFactor * k * 100) / 100);
+    orders.push({ side: Side.Bid, ticks: Math.max(Math.min(m - off, poison.ask - 1), poison.bid + 1), size: sz(inv > shrinkAt ? 0.5 : 1) });
+    orders.push({ side: Side.Ask, ticks: Math.min(Math.max(m + off, poison.bid + 1), poison.ask - 1), size: sz(inv < -shrinkAt ? 0.5 : 1) });
   }
   return { orders, pinned: m !== mid };
+}
+
+// The real book near the mark, read from chain: depth (SOL) within 1% and 3% of the mark on each side.
+export async function bookNear(markTicks: number) {
+  const b: any = decodeOrderbook(new Uint8Array((await fetchRaw(MARKET)).data));
+  const lv = (xs: any[]) => xs.map((x) => ({ t: Number(x.orderId.priceInTicks), sol: Number(x.order?.numBaseLotsRemaining ?? 0) / 100 }));
+  const bids = lv(b.bids), asks = lv(b.asks);
+  const sum = (xs: { t: number; sol: number }[], f: (t: number) => boolean) => +xs.filter((x) => f(x.t)).reduce((s, x) => s + x.sol, 0).toFixed(2);
+  const bestBid = bids.length ? Math.max(...bids.map((x) => x.t)) : null, bestAsk = asks.length ? Math.min(...asks.map((x) => x.t)) : null;
+  return {
+    bestBid: bestBid != null ? bestBid / 100 : null, bestAsk: bestAsk != null ? bestAsk / 100 : null,
+    spreadBps: bestBid != null && bestAsk != null ? +(((bestAsk - bestBid) / markTicks) * 1e4).toFixed(1) : null,
+    bidSol1pct: sum(bids, (t) => t >= markTicks * 0.99), askSol1pct: sum(asks, (t) => t <= markTicks * 1.01),
+    bidSol3pct: sum(bids, (t) => t >= markTicks * 0.97), askSol3pct: sum(asks, (t) => t <= markTicks * 1.03),
+  };
 }

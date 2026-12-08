@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs every minute (sh-alert.timer). Reads /health; if overall status or tradingOk has been false for more than
-# ALERT_AFTER_S (default 300 s), sends one alert to ntfy.sh/$ALERT_NTFY_TOPIC, then one recovery message when it
+# Runs every minute (sh-alert.timer). Reads /health; if tradingOk has been false for more than ALERT_TRADING_AFTER_S
+# (default 120 s), or overall status for more than ALERT_AFTER_S (default 300 s), sends one alert to ntfy.sh/$ALERT_NTFY_TOPIC, then one recovery message when it
 # is healthy again. State lives in $STATE_DIR/status/alert.json. A daily reset (~15 s down) never alerts.
 set -uo pipefail
 APP_DIR="${APP_DIR:-/opt/solana-hack}"
@@ -25,6 +25,8 @@ except Exception:
     print("false false gateway_unreachable")
 ')"
 healthy=$([ "$ok" = true ] && [ "$trading" = true ] && echo 1 || echo 0)
+# Trading red (no liquidity on a side, spread too wide, failed order simulation): alert after 2 minutes.
+[ "$trading" != true ] && AFTER="${ALERT_TRADING_AFTER_S:-120}"
 
 badSince=0; alerted=0
 [ -f "$STATE" ] && read -r badSince alerted <<<"$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("badSince",0), int(d.get("alerted",False)))' "$STATE" 2>/dev/null || echo "0 0")"

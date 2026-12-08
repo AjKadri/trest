@@ -17,11 +17,17 @@ import { Keypair } from "@solana/web3.js";
 import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { loadOrCreateKey, localRpc, send, STATE_DIR } from "./lib.ts";
-import { buildOrders, mmContext, oracle, LEVELS, type Poison } from "./mm-lib.ts";
+import { bookNear, buildOrders, mmContext, oracle, LEVELS, type Poison } from "./mm-lib.ts";
 
 const EVERY_MS = Number(process.env.MM_MS ?? 3000);
 const STALE_MS = Number(process.env.MM_STALE_MS ?? 30_000);
-const MAX_INVENTORY_SOL = Number(process.env.MM_MAX_INVENTORY ?? 2000); // quote both sides until this (fork-only, well funded)
+// Both sides are always quoted. Past SHRINK_AT SOL the side that adds to inventory is quoted at half size; past
+// ROTATE_INVENTORY SOL (about $60k, 1.2% of the account's 5M fork USDC) or with either side of the real book empty
+// near the mark for SIDE_EMPTY_MS, the bot cancels its quotes and moves to a fresh, flat account (mm-rotate.ts).
+const SHRINK_AT = Number(process.env.MM_SHRINK_AT ?? 500);
+const ROTATE_INVENTORY = Number(process.env.MM_ROTATE_INVENTORY ?? 1000);
+const SIDE_EMPTY_MS = Number(process.env.MM_SIDE_EMPTY_MS ?? 30_000);
+const ROTATE_COOLDOWN_MS = 5 * 60_000; // never rotate twice within 5 minutes
 const HEAL_AFTER = Number(process.env.MM_HEAL_AFTER ?? 3);
 const SAFE_MODE_MS = Number(process.env.MM_SAFE_MODE_MS ?? 600_000);
 const RESTART_AFTER_MS = Number(process.env.MM_RESTART_AFTER_MS ?? 120_000);
@@ -64,6 +70,20 @@ async function ntfy(title: string, body: string) {
   } catch (e) { log(`ntfy failed: ${String(e).slice(0, 120)}`); }
 }
 
+// Cancel all quotes, fund a fresh flat account (mm-rotate.ts), and exit so systemd restarts the bot on it.
+const rotatedFile = `${STATE_DIR}/status/mm-rotated-at`;
+const lastRotate = () => (existsSync(rotatedFile) ? Number(readFileSync(rotatedFile, "utf8")) || 0 : 0);
+function rotate(label: string, why: string): never {
+  log(`${label}: ${why}, cancelling quotes and moving to a fresh market maker account`);
+  writeFileSync(rotatedFile, String(Date.now()));
+  const here = (f: string) => new URL(f, import.meta.url).pathname;
+  const r = spawnSync(here("./node_modules/.bin/tsx"), [here("./mm-rotate.ts")], { encoding: "utf8", timeout: 120_000 });
+  `${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").filter(Boolean).forEach((l) => log(`${label}: ${l}`));
+  log(`${label}: ${r.status === 0 ? "fresh account ready" : `mm-rotate exited ${r.status}`}, restarting`);
+  process.exit(75);
+}
+let emptySince: number | null = null, book: Awaited<ReturnType<typeof bookNear>> | null = null, bookAt = 0;
+
 const midFor = (ticks: number, inv: number) => ticks - Math.max(-3, Math.min(3, Math.round(inv / 40))); // lean against inventory, 1 tick per 40 SOL, max 3 ticks
 
 // Heal step 1 (and every requote while in safe mode). Returns { mid, inv, foundPoison } or false.
@@ -80,7 +100,7 @@ async function safeRequote(label: string) {
   for (let pass = 0; pass < 2; pass++) {
     keep = [];
     let retry = false;
-    for (const q of buildOrders(mid, inv, poison, MAX_INVENTORY_SOL, 0.5).orders) {
+    for (const q of buildOrders(mid, inv, poison, SHRINK_AT, 0.5).orders) {
       const ixs = await placeIxs([q]);
       const s = await simulate(ixs);
       if (s.ok) { keep.push(...ixs); continue; }
@@ -130,13 +150,8 @@ async function onFailure() {
     log(`healing failed: requotes still failing ${Math.round(age / 60_000)} min after the first failure, after a restart and a fresh account`);
     await ntfy("Trest market maker: healing failed", `Requotes failing for ${Math.round(age / 60_000)} min after safe requote, restart and fresh account. See mm.log on the server.`);
   } else if (age >= ROTATE_AFTER_MS && !heal.rotated) {
-    log(`heal step 3: still failing after ${Math.round(age / 1000)}s, funding a fresh market maker account`);
-    const here = (f: string) => new URL(f, import.meta.url).pathname;
-    const r = spawnSync(here("./node_modules/.bin/tsx"), [here("./mm-rotate.ts")], { encoding: "utf8", timeout: 120_000 });
-    `${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").filter(Boolean).forEach((l) => log(`heal step 3: ${l}`));
     heal.rotated = true; saveHeal();
-    log(`heal step 3: ${r.status === 0 ? "fresh account ready" : `mm-rotate exited ${r.status}`}, restarting`);
-    process.exit(75);
+    rotate("heal step 3", `still failing after ${Math.round(age / 1000)}s`);
   } else if (age >= RESTART_AFTER_MS && !heal.restarted) {
     heal.restarted = true; saveHeal();
     log(`heal step 2: still failing after ${Math.round(age / 1000)}s, restarting the market maker`);
@@ -161,11 +176,19 @@ while (!stopping) {
       status({ at: new Date().toISOString(), quoting, reason: "oracle stale", oracleAgeMs: o.ageMs, errors });
     } else {
       const inv = await inventorySol();
+      if (Date.now() - bookAt >= 5000) {
+        book = await bookNear(o.ticks).catch(() => book); bookAt = Date.now();
+        const empty = !book || book.bidSol3pct < 1 || book.askSol3pct < 1;
+        emptySince = empty ? (emptySince ?? Date.now()) : null;
+      }
+      const canRotate = Date.now() - lastRotate() > ROTATE_COOLDOWN_MS;
+      if (canRotate && Math.abs(inv) > ROTATE_INVENTORY) rotate("rotate", `inventory ${inv} SOL is past ${ROTATE_INVENTORY}`);
+      if (canRotate && emptySince && Date.now() - emptySince > SIDE_EMPTY_MS) rotate("rotate", `a side of the book has been empty near the mark for ${Math.round((Date.now() - emptySince) / 1000)}s ${JSON.stringify(book)}`);
       const mid = midFor(o.ticks, inv);
-      const { orders, pinned } = buildOrders(mid, inv, poison, MAX_INVENTORY_SOL);
+      const { orders, pinned } = buildOrders(mid, inv, poison, SHRINK_AT);
       const bestBid = Math.max(...orders.filter((q) => q.side === Side.Bid).map((q) => q.ticks)) / 100;
       const bestAsk = Math.min(...orders.filter((q) => q.side === Side.Ask).map((q) => q.ticks)) / 100;
-      const info = { bid: bestBid, ask: bestAsk, mark: o.ticks / 100, spreadBpsEachSide: +((LEVELS[0][0] / o.ticks) * 1e4).toFixed(2), inventorySol: inv, depthSolEachSide: LEVELS.reduce((s, l) => s + l[1], 0), oracleAgeMs: o.ageMs, errors, safeMode: Date.now() < safeUntil, pinned, poison: poisonInfo(), failingSince: heal.failingSince ? new Date(heal.failingSince).toISOString() : null };
+      const info = { bid: bestBid, ask: bestAsk, mark: o.ticks / 100, spreadBpsEachSide: +((LEVELS[0][0] / o.ticks) * 1e4).toFixed(2), inventorySol: inv, depthSolEachSide: LEVELS.reduce((s, l) => s + l[1], 0), oracleAgeMs: o.ageMs, book: book ? { ...book, at: new Date(bookAt).toISOString() } : null, emptySince: emptySince ? new Date(emptySince).toISOString() : null, errors, safeMode: Date.now() < safeUntil, pinned, poison: poisonInfo(), failingSince: heal.failingSince ? new Date(heal.failingSince).toISOString() : null };
       // Requote only when something changed: the mid moved, we were filled, or the quotes are 30 s old.
       // Every requote is a transaction the fork keeps in memory, so this keeps the fork small.
       if (quoting && Math.abs(mid - last.mid) < REQUOTE_TICKS && inv === last.inv && Date.now() - last.at < REFRESH_MS) {

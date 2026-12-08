@@ -13,14 +13,14 @@ const mid = Math.round(Number(process.argv[2]) * 100);
 const fmt = (o: any[]) => o.map((q) => `${q.side === Side.Bid ? "bid" : "ask"} ${q.size}@${q.ticks / 100}`).join(" ");
 const none = { ask: Infinity, bid: -Infinity };
 
-const plain = buildOrders(mid, 0, none, 2000).orders;
+const plain = buildOrders(mid, 0, none, 500).orders;
 const s1 = await simulate([...(await cancelIxs()), ...(await placeIxs(plain))]);
 console.log(`mark ${mid / 100}, plain requote: ${fmt(plain)}\n  -> ${s1.ok ? "ok" : s1.why}`);
 const pa = await findPoison(Side.Bid, Math.max(...plain.filter((q) => q.side === Side.Bid).map((q) => q.ticks)));
 const pb = await findPoison(Side.Ask, Math.min(...plain.filter((q) => q.side === Side.Ask).map((q) => q.ticks)));
 const poison = { ask: pa ?? Infinity, bid: pb ?? -Infinity };
 console.log(`poison found by simulation: ask ${pa == null ? "none" : pa / 100}, bid ${pb == null ? "none" : pb / 100}`);
-const { orders, pinned } = buildOrders(mid, 0, poison, 2000);
+const { orders, pinned } = buildOrders(mid, 0, poison, 500);
 const s2 = await simulate([...(await cancelIxs()), ...(await placeIxs(orders))]);
 console.log(`healed requote${pinned ? " (pinned on the near side of the poison order)" : ""}: ${fmt(orders)}\n  -> ${s2.ok ? "ok" : s2.why}`);
 process.exit(s2.ok ? 0 : 1);

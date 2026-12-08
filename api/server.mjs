@@ -271,17 +271,20 @@ async function runTradeCheck() {
     // Same 1% price limit the app uses: with no liquidity near the price (e.g. the fork market maker down), this fails.
     const pam = await forkRpc("getAccountInfo", ["2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC", { encoding: "base64", dataSlice: { offset: 0, length: 96 } }]);
     const markUsd = Number(Buffer.from(pam.value.data[0], "base64").readBigUInt64LE(88)) / 100;
-    const packet = await phx.orderPackets.buildMarketOrderPacket({ symbol: "SOL", side: Side.Bid, baseUnits: "0.01", priceLimitUsd: (markUsd * 1.01).toFixed(2) });
-    const ixs = flat(await phx.ixs.buildPlaceMarketOrder({ authority: ht.pubkey, symbol: "SOL", orderPacket: packet, traderPdaIndex: 0, traderSubaccountIndex: 0 })).map(toIx);
-    // Same compute limit the app uses, so a failure reports Phoenix's real reason, not "out of compute".
-    const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), ...ixs);
-    tx.feePayer = new PublicKey(ht.pubkey);
-    tx.recentBlockhash = (await forkRpc("getLatestBlockhash", [{ commitment: "confirmed" }])).value.blockhash;
-    const raw = tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64");
-    const r = await forkRpc("simulateTransaction", [raw, { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "processed" }]);
-    if (r.value.err) {
-      const logs = r.value.logs ?? [];
-      throw new Error(logs.filter((l) => /Error|PANIC|failed|Denied|stale|Unavailable|Insufficient/i.test(l) && !/Punishment applied/.test(l)).slice(-2).join(" | ") || JSON.stringify(r.value.err));
+    // Both directions: a buy (opening a long, closing a short) and a sell (opening a short, closing a long).
+    for (const [side, lim, name] of [[Side.Bid, 1.01, "buy"], [Side.Ask, 0.99, "sell"]]) {
+      const packet = await phx.orderPackets.buildMarketOrderPacket({ symbol: "SOL", side, baseUnits: "0.01", priceLimitUsd: (markUsd * lim).toFixed(2) });
+      const ixs = flat(await phx.ixs.buildPlaceMarketOrder({ authority: ht.pubkey, symbol: "SOL", orderPacket: packet, traderPdaIndex: 0, traderSubaccountIndex: 0 })).map(toIx);
+      // Same compute limit the app uses, so a failure reports Phoenix's real reason, not "out of compute".
+      const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), ...ixs);
+      tx.feePayer = new PublicKey(ht.pubkey);
+      tx.recentBlockhash = (await forkRpc("getLatestBlockhash", [{ commitment: "confirmed" }])).value.blockhash;
+      const raw = tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64");
+      const r = await forkRpc("simulateTransaction", [raw, { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "processed" }]);
+      if (r.value.err) {
+        const logs = r.value.logs ?? [];
+        throw new Error(`${name}: ` + (logs.filter((l) => /Error|PANIC|failed|Denied|stale|Unavailable|Insufficient/i.test(l) && !/Punishment applied/.test(l)).slice(-2).join(" | ") || JSON.stringify(r.value.err)));
+      }
     }
     tradeCheck.lastSimulationOk = true; tradeCheck.consecutiveFails = 0; tradeCheck.lastError = null;
   } catch (e) {
@@ -294,10 +297,23 @@ setTimeout(() => { runTradeCheck(); setInterval(runTradeCheck, 60_000); }, 5_000
 
 // Trading is OK unless the simulated order failed twice in a row, or the oracle is older than 60 s (Phoenix
 // penalises stale prices, the vault refuses new advances, and the fork market maker has pulled its quotes).
+// The real book near the mark (read from chain by the market maker every 5 s) must also hold at least BOOK_MIN_SOL
+// on each side within 1% of the mark (the app's largest order is 3x a $150 balance, ~7.5 SOL), with a spread of at
+// most BOOK_MAX_SPREAD_BPS. A missing or 30 s old book reading counts as failing.
+const BOOK_MIN_SOL = 10, BOOK_MAX_SPREAD_BPS = 50;
+function bookProblem() {
+  const b = readJson("mm.json")?.book;
+  if (!b?.at || Date.now() - Date.parse(b.at) > 30_000) return "order book reading missing or older than 30 s";
+  if (b.bidSol1pct < BOOK_MIN_SOL) return `bids within 1% of the mark: ${b.bidSol1pct} SOL (min ${BOOK_MIN_SOL})`;
+  if (b.askSol1pct < BOOK_MIN_SOL) return `asks within 1% of the mark: ${b.askSol1pct} SOL (min ${BOOK_MIN_SOL})`;
+  if (b.spreadBps == null || b.spreadBps > BOOK_MAX_SPREAD_BPS) return `spread ${b.spreadBps ?? "?"} bps (max ${BOOK_MAX_SPREAD_BPS})`;
+  return null;
+}
 function tradingVerdict(oracleAgeSec) {
   const stale = oracleAgeSec == null || oracleAgeSec > 60;
-  const ok = tradeCheck.consecutiveFails < 2 && !stale;
-  return { ...tradeCheck, tradingOk: tradeCheck.checkedAt ? ok : !stale, oracleAgeSec, reason: ok ? null : stale ? `oracle ${oracleAgeSec ?? "?"} s old (max 60)` : "simulated order failed twice in a row" };
+  const book = bookProblem();
+  const ok = tradeCheck.consecutiveFails < 2 && !stale && !book;
+  return { ...tradeCheck, tradingOk: (tradeCheck.checkedAt ? tradeCheck.consecutiveFails < 2 : true) && !stale && !book, oracleAgeSec, book: readJson("mm.json")?.book ?? null, reason: ok ? null : stale ? `oracle ${oracleAgeSec ?? "?"} s old (max 60)` : book ?? "simulated order failed twice in a row" };
 }
 
 // ---------- health ----------
