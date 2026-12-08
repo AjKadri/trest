@@ -51,7 +51,7 @@ The one mechanism, in depth: the deposit's SOL value is fixed when the advance o
 
 ## Built on Solana
 
-**Phoenix.** Each user's Phoenix trader accounts are owned by a program-derived address of the vault, not by the user. When the advance is funded, the vault moves USDC into an isolated subaccount and makes the user's wallet its trade-only delegate, then checks the result itself (collateral, token balances, delegate) before saving (`fund`, `lib.rs:476-506`). Phoenix itself rejects a delegate's attempt to withdraw or re-delegate; the vault never has to trust the client for that. The delegate can move collateral from the isolated account to its parent, but can't move it back or withdraw it; the vault's checks count both accounts (test 12). Confirmed with the Phoenix team on 7 Dec 2026. The Phoenix instructions are built by the client with the Phoenix SDK and run by the vault only if each one is on that step's allowlist (`lib.rs:233-250`). Phoenix perpetuals program: `EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih`.
+**Phoenix.** Each user's Phoenix trader accounts are owned by a program-derived address of the vault, not by the user. When the advance is funded, the vault moves USDC into an isolated subaccount and makes the user's wallet its trade-only delegate, then checks the result itself (collateral, token balances, delegate) before saving (`fund`, `lib.rs:476-506`). Phoenix itself rejects a delegate's attempt to withdraw or re-delegate; the vault never has to trust the client for that. The delegate can move collateral from the isolated account to its parent, but can't move it back or withdraw it; the vault's checks count both accounts (test 12). Confirmed with the Phoenix team on 7 Dec 2026. The Phoenix instructions are built by the client with the Phoenix SDK and run by the vault only if each one is on that step's allowlist (`lib.rs:233-250`). The SOL price is Phoenix's SOL-PERP mark, rejected if older than 60 seconds (`lib.rs:174-189`). Phoenix perpetuals program: `EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih`.
 
 **Jito.** JitoSOL, Jito's liquid staking token, is the only deposit. The vault reads the stake pool's exchange rate (`total_lamports / pool_token_supply`) straight from the pool account (`stake_rate`, `lib.rs:166`). That one on-chain number values the deposit when the advance opens (`lib.rs:458`) and measures the reward growth that repays the advance (`settle_split`, `lib.rs:353-359`). Stake pool program: `SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy`; Jito stake pool: `Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb`; JitoSOL mint: `J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn`.
 
@@ -81,6 +81,7 @@ The fork reads mainnet state through Helius RPC.
 - **A fixed 3% fee and a 60% cap.** The cap is set so an advance at the cap is still repaid within 12 months if rewards fall faster and yields drop 25% (about 11.7 months; 80% would take about 16.6).
 - **Binding exit quote.** Early exit checks the user's confirmed minimum before anything leaves Phoenix and again at payout; if the price has moved against the user, nothing changes (`lib.rs:554-558`, `lib.rs:622`).
 - **Anyone can settle; only the user can exit.** Once the target is met, any keeper can run settlement, so repayment doesn't depend on the user coming back (`lib.rs:546-547`).
+- **Admin key, pause and upgrades.** One admin key (also the program's upgrade authority) can pause new advances and change the fee, cap and price-age limit for new advances only; pause never blocks trading, profit withdrawal, exit or settlement (`lib.rs:436-440`). For mainnet: a multisig with a timelock.
 - **One copy file.** Every user-facing limit and number on the landing page, docs and app comes from `app/src/copy.ts`.
 
 ## What works today
@@ -114,29 +115,6 @@ No secrets are needed to check the build. The tests read only the cloned fixture
 
 Running the fork, gateway and app yourself is described in [docs/RUNNING.md](docs/RUNNING.md).
 
-## Hard questions
-
-**Why not just borrow against JitoSOL?**
-It costs about the same. The difference: you never repay from your own pocket (rewards repay it), there's no liquidation to watch, and the most you can lose is the advance. Advances scale with stake: at today's rates the cap is about 2.9% of the stake's value, so Trest suits larger stakers. We haven't done user research yet to show people prefer that. [settlement rule](programs/vault/src/lib.rs#L353-L359)
-
-**Phoenix approves traders. How does a vault-owned account get approved?**
-Phoenix confirmed a PDA can be onboarded as a trader through its SDK. On mainnet, Phoenix's onboarder performs that step; on the fork, a stand-in does, and only for vault-owned accounts. [the stand-in](infra/fork-tools/setup.ts#L30-L45)
-
-**Can the delegate move the advance out?**
-Your key can trade but can't withdraw: Phoenix rejects a delegate's withdrawal and re-delegation, and every proof run tries both. The delegate can move collateral to the vault-owned parent account, and the vault's checks count both. Every dollar advanced is repaid from your rewards or deposit, however it leaves Phoenix. [test 12](programs/vault/ts/tests/vault.test.ts#L339)
-
-**Who holds the keys? Can you pause or change the terms?**
-One admin key is also the program's upgrade authority. It can pause and change the fee, cap and price-age limit for new advances. Pause blocks only opening and funding, never trading, profit withdrawal, exit or settle. An open advance's price and repayment target (fee included) are stored in its vault at open. During the hackathon the team can upgrade the program; for mainnet the plan is a multisig with a timelock. [pause checks](programs/vault/src/lib.rs#L436-L440)
-
-**Where does the SOL price come from?**
-Phoenix's SOL-PERP mark price, read from its asset map account and rejected if older than 60 seconds. It sets the cap and the SOL repayment target at open, and values the USDC at exit. There's no confidence check. A confidence or time-averaged price check is planned for mainnet. [oracle_price](programs/vault/src/lib.rs#L174-L189)
-
-**What does the lender risk, and earn?**
-The repayment target is fixed in SOL at open, so the lender carries the SOL price until it's repaid. The lender earns the 3% fee, repaid in JitoSOL. Hedging the SOL exposure is a next step; it isn't built. [repayment_target](programs/vault/src/lib.rs#L344-L348)
-
-**What if the stake pool's rate is stale?**
-The vault reads the pool's rate at open, exit and settle, but doesn't check the pool's last update epoch. A stale rate is lower than the true one: the cap comes out lower and settlement comes later, but an early exit sends slightly more JitoSOL to the pool. Requiring an up-to-date pool is planned for mainnet. [stake_rate](programs/vault/src/lib.rs#L166-L172)
-
 ## Limitations
 
 - Hackathon build, not live on mainnet. It runs on a fork of Solana mainnet, using the real programs. Nothing here touches mainnet.
@@ -147,6 +125,6 @@ The vault reads the pool's rate at open, exit and settle, but doesn't check the 
 - You get JitoSOL back, not SOL. Turning it into SOL costs 0.1% if you unstake with Jito, or the exchange spread if you sell it.
 - End dates are estimates. They assume staking rewards fall at the faster pace Solana's validators voted for in August 2026, which isn't active yet.
 - JitoSOL holders only today. Other liquid staking tokens and native stake accounts are next; plain SOL comes later.
-- A mainnet launch needs a funded advance pool and an independent audit of the vault program. Phoenix confirmed its SDK can register a program-owned (PDA) authority; on the fork, a stand-in performs the onboarding step itself. Connecting your own wallet comes with the mainnet launch.
+- A mainnet launch needs a funded advance pool and an independent audit of the vault program. Phoenix confirmed a PDA can be onboarded as a trader through its SDK. On mainnet, Phoenix's onboarder performs that step; on the fork, a stand-in does, and only for vault-owned accounts. Connecting your own wallet comes with the mainnet launch.
 
 License: MIT
