@@ -85,9 +85,15 @@ export default function App() {
     setToasts((x) => x.map((y) => (y.id === id ? { ...y, ...t } : y)));
     if (t.status === "ok") setTimeout(() => setToasts((x) => x.filter((y) => y.id !== id)), 8000);
   };
-  const send = async (pending: string, done: string, ixs: TransactionInstruction[], extra: Keypair[] = []) => {
+  const send = async (pending: string, done: string, ixs: TransactionInstruction[], extra: Keypair[] = [], retryNoLiquidity = false) => {
     const id = toast({ text: pending, status: "pending" });
     let r = await chain.send(pending, ixs, [wallet!.kp, ...extra]);
+    // Trades only: rejected before sending because the book was briefly empty (the demo market maker requotes every
+    // few seconds). Nothing was sent, so trying again cannot trade twice. Up to 3 more tries over about 6 seconds.
+    for (let i = 0; retryNoLiquidity && i < 3 && !r.ok && !r.sig && /OrderIocMinimumNotMet/.test(`${r.err ?? ""} ${(r.logs ?? []).join(" ")}`); i++) {
+      await new Promise((res) => setTimeout(res, 2000));
+      r = await chain.send(pending, ixs, [wallet!.kp, ...extra]);
+    }
     // The 30 s confirmation wait ran out: that says nothing about the outcome. Look the transaction up by signature
     // until it is found, or until it can no longer land (a fork blockhash expires after ~150 blocks, about 40 s).
     // Never resent: a retry by the user re-reads the chain first.
@@ -217,7 +223,7 @@ export default function App() {
     // Slippage protection: fill fully within 1% of the live price (3% when closing) or not at all.
     const mark = Number(s.price) / 1e6, band = close ? 0.03 : 0.01;
     const limit = side === "buy" ? mark * (1 + band) : mark * (1 - band);
-    await send(close ? "Closing your position…" : `Opening ${side === "buy" ? "long" : "short"} ${size} SOL…`, what, await V.delegateMarketOrderIxs(chain, s.a, side, size, limit));
+    await send(close ? "Closing your position…" : `Opening ${side === "buy" ? "long" : "short"} ${size} SOL…`, what, await V.delegateMarketOrderIxs(chain, s.a, side, size, limit), [], true);
   }
   async function withdrawProfit() {
     const s = (await refresh())!;

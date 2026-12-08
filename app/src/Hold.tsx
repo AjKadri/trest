@@ -1,4 +1,4 @@
-// Press-and-hold to confirm. Pointer, touch and keyboard (hold Enter or Space). Releasing early cancels.
+// Press-and-hold to confirm. Pointer, touch and keyboard (Tab to it, then hold Enter or Space). Releasing early cancels.
 // While holding, the worst case is shown in plain words (and announced to screen readers).
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
@@ -29,12 +29,13 @@ export function HoldButton({ label, holdingLabel, onConfirm, disabled, busy, wor
     <div>
       <button
         type="button"
+        tabIndex={0}
         className={`btn btn-primary btn-block hold${danger ? " danger" : ""}`}
         style={{ ["--p" as any]: p }}
         data-holding={holding}
         disabled={off}
         aria-describedby={`${hintId} ${warnId}`}
-        onPointerDown={(e) => { e.preventDefault(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); begin(); }}
+        onPointerDown={(e) => { e.preventDefault(); e.currentTarget.focus(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); begin(); }}
         onPointerUp={stop} onPointerCancel={stop} onPointerLeave={() => holding && stop()}
         onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); begin(); } }}
         onKeyUp={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); stop(); } }}
@@ -43,7 +44,7 @@ export function HoldButton({ label, holdingLabel, onConfirm, disabled, busy, wor
         <span className="fill" aria-hidden="true" />
         <span className="label">{busy ? <><span className="spin" aria-hidden="true" /> Working…</> : holding ? (holdingLabel ?? "Keep holding…") : label}</span>
       </button>
-      <p id={hintId} className="holdhint">{off ? " " : "Press and hold to confirm · keyboard: hold Enter or Space · release to cancel"}</p>
+      <p id={hintId} className="holdhint">{off ? " " : "Press and hold to confirm · keyboard: Tab to the button, then hold Enter or Space · release to cancel"}</p>
       <div id={warnId} className="holdwarn" aria-live="polite">{holding && worst ? <div className="worst">{worst}</div> : null}</div>
     </div>
   );

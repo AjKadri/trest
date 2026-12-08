@@ -192,8 +192,9 @@ while (!stopping) {
   } catch (e) {
     errors++;
     log(`ERROR ${String(e).slice(0, 200)}`);
-    // A failed requote leaves the old quotes up: try to pull them so nothing rests at an outdated price.
-    if (quoting) {
+    // A failed requote is one transaction (cancel + place), so the old quotes are still up and at most a few seconds
+    // old: keep them so traders always find liquidity. Pull them only if the next requote fails too.
+    if (quoting && consecutive >= 1) {
       try {
         const r = await send("mm_pull_quotes_after_error", await cancelIxs(), [mm], 1_400_000, true);
         if (r.ok) { quoting = false; last = { mid: 0, inv: 0, at: 0 }; }
