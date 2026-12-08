@@ -16,13 +16,26 @@ const health = async () => (await (await fetch(`${BASE}/health`)).json()) as any
 const post = async (p: string, b: unknown) => { const r = await fetch(`${BASE}${p}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }); return { status: r.status, body: (await r.json().catch(() => ({}))) as any }; };
 const programId = new PublicKey((await health()).vault.programId);
 const chain = new RpcChain(BASE, false, BASE.replace(/^http/, "ws")); chain.quiet = true;
-// The app's connection does not retry on 429. Here the default web3 client retry (500 ms, doubling) is used instead, so
-// the test measures the fork and market maker under load; every 429 is counted.
-(chain as any).conn = new Connection(BASE, { commitment: "confirmed", wsEndpoint: BASE.replace(/^http/, "ws") });
-let rate429 = 0, unhandled = 0;
-const origErr = console.error;
-console.error = (...a: any[]) => { if (/429/.test(String(a[0]))) { rate429++; return; } origErr(...a); };
-process.on("unhandledRejection", (e) => { unhandled++; if (/429/.test(String(e))) rate429++; });
+// Same 429 policy as the app (app/src/lib.ts): retry after 0.5 s, 1 s and 2 s, then give up. Every retry is counted,
+// and so is every 429 that survived all three retries.
+const RETRY_429_MS = [500, 1000, 2000];
+let rate429 = 0, rate429GaveUp = 0, unhandled = 0;
+let lastMark: number | undefined;
+const baseFetch = globalThis.fetch.bind(globalThis);
+async function fetchRetry429(input: any, init?: any): Promise<Response> {
+  for (let i = 0; ; i++) {
+    const r = await baseFetch(input, init);
+    if (r.status !== 429) return r;
+    if (i >= RETRY_429_MS.length) { rate429GaveUp++; return r; }
+    rate429++;
+    await new Promise((res) => setTimeout(res, RETRY_429_MS[i]));
+  }
+}
+// As in the app, the Phoenix SDK's own RPC calls (global fetch to the gateway root) get the same retry.
+const isRpc = (input: any) => String(typeof input === "string" ? input : input?.href ?? input?.url).replace(/\/$/, "") === BASE.replace(/\/$/, "");
+globalThis.fetch = ((input: any, init?: any) => (isRpc(input) ? fetchRetry429(input, init) : baseFetch(input, init))) as typeof fetch;
+(chain as any).conn = new Connection(BASE, { commitment: "confirmed", wsEndpoint: BASE.replace(/^http/, "ws"), fetch: fetchRetry429 as any, disableRetryOnRateLimit: true });
+process.on("unhandledRejection", (e) => { unhandled++; if (/429/.test(String(e))) rate429GaveUp++; });
 const t0 = Date.now();
 const steps: { user: number; step: string; ms: number; ok: boolean; error?: string }[] = [];
 
@@ -45,7 +58,7 @@ async function user(i: number) {
     await step(i, "deposit + open advance", async () => tx([await V.openIx(chain, a, DEPOSIT, ADVANCE)], kp));
     await step(i, "onboard", async () => http(await post("/api/onboard", { pubkey: kp.publicKey.toBase58() })));
     await step(i, "fund", async () => tx([await V.fundIx(chain, a, ADVANCE)], kp));
-    const mark = Number((await health()).marketMaker.mark);
+    const mark = lastMark ?? Number((await health()).marketMaker.mark); // /health allows 2 calls/s per IP: reuse the monitor's
     await step(i, "long 2 SOL", async () => tx(await V.delegateMarketOrderIxs(chain, a, "buy", SIZE, mark * 1.01), kp));
     await step(i, "close 2 SOL", async () => tx(await V.delegateMarketOrderIxs(chain, a, "sell", SIZE, mark * 0.99), kp));
     let minBack = 0n;
@@ -68,7 +81,7 @@ const samples: any[] = [];
 let running = true;
 const monitor = (async () => {
   while (running) {
-    try { const h = await health(); samples.push({ t: Math.round((Date.now() - t0) / 1000), ok: h.ok, tradingOk: h.checks?.tradingOk, mmQuoting: h.checks?.marketMakerQuoting, mark: h.marketMaker?.mark, bid: h.marketMaker?.bid, ask: h.marketMaker?.ask, mmErrors: h.marketMaker?.errors, inventory: h.marketMaker?.inventorySol, pinned: h.marketMaker?.pinned }); }
+    try { const h = await health(); if (h.marketMaker?.mark) lastMark = Number(h.marketMaker.mark); samples.push({ t: Math.round((Date.now() - t0) / 1000), ok: h.ok, tradingOk: h.checks?.tradingOk, mmQuoting: h.checks?.marketMakerQuoting, mark: h.marketMaker?.mark, bid: h.marketMaker?.bid, ask: h.marketMaker?.ask, mmErrors: h.marketMaker?.errors, inventory: h.marketMaker?.inventorySol, pinned: h.marketMaker?.pinned }); }
     catch (e) { samples.push({ t: Math.round((Date.now() - t0) / 1000), error: String(e).slice(0, 80) }); }
     await new Promise((r) => setTimeout(r, 5000));
   }
@@ -85,7 +98,7 @@ for (const st of steps) {
 }
 const stepSummary = Object.fromEntries(Object.entries(byStep).map(([k, b]: any) => [k, { n: b.n, failed: b.failed, p50ms: pct(b.ms, 50), p95ms: pct(b.ms, 95), maxMs: Math.max(...b.ms), errors: [...new Set(b.errors)].slice(0, 3) }]));
 const summary = {
-  label: LABEL, gateway: BASE, users: USERS, completed: results.filter((r) => r.ok).length, http429Retries: rate429, unhandledRejections: unhandled,
+  label: LABEL, gateway: BASE, users: USERS, completed: results.filter((r) => r.ok).length, http429Retries: rate429, http429GaveUp: rate429GaveUp, unhandledRejections: unhandled,
   wallSeconds: Math.round((Date.now() - t0) / 1000), flowSeconds: { p50: pct(results.map((r) => r.ms), 50)! / 1000, max: Math.max(...results.map((r) => r.ms)) / 1000 },
   failures: results.filter((r) => !r.ok),
   steps: stepSummary,
