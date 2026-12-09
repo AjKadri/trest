@@ -134,7 +134,9 @@ export async function staleOrders(own: Order[], topBid: number, topAsk: number) 
   const asks = level(b.asks, Side.Ask), bids = level(b.bids, Side.Bid);
   // askAt / bidAt: the stale order a sweep meets first (it identifies "the same order" across sweeps).
   const at = (m: Map<number, number>, f: (t: number) => boolean) => [...m].filter(([t, v]) => f(t) && v >= 0.005).map(([t]) => t);
-  return { askSol: sum(asks, (t) => t <= topBid), bidSol: sum(bids, (t) => t >= topAsk), askAt: Math.min(...at(asks, (t) => t <= topBid)), bidAt: Math.max(...at(bids, (t) => t >= topAsk)) };
+  // asks / bids: the stale levels as [ticks, SOL], in the order a sweep meets them.
+  const lv = (m: Map<number, number>, f: (t: number) => boolean, dir: number) => [...m].filter(([t, v]) => f(t) && v >= 0.005).sort((x, y) => dir * (x[0] - y[0]));
+  return { asks: lv(asks, (t) => t <= topBid, 1), bids: lv(bids, (t) => t >= topAsk, -1), askSol: sum(asks, (t) => t <= topBid), bidSol: sum(bids, (t) => t >= topAsk), askAt: Math.min(...at(asks, (t) => t <= topBid)), bidAt: Math.max(...at(bids, (t) => t >= topAsk)) };
 }
 
 // Failed sweeps in a row, per order. The 2nd failure marks the order unsweepable, the 3rd raises one alert, later ones
@@ -149,4 +151,15 @@ export function sweepFailures() {
     },
     ok(key: string) { n.delete(key); },
   };
+}
+
+// Which copied order makes Phoenix panic? `levels` are the stale levels in matching order; for each, try an
+// immediate-or-cancel order just 0.01 SOL past the depth in front of it (always fillable). Returns its ticks, or null.
+export async function findPanic(levels: [number, number][], panics: (limitTicks: number, size: number) => Promise<boolean>, max = 25) {
+  let before = 0;
+  for (const [t, sol] of levels.slice(0, max)) {
+    if (await panics(t, Math.round((before + 0.01) * 100) / 100)) return t;
+    before += sol;
+  }
+  return null;
 }

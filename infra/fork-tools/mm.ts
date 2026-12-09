@@ -17,7 +17,7 @@ import { Keypair } from "@solana/web3.js";
 import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { loadOrCreateKey, localRpc, send, STATE_DIR } from "./lib.ts";
-import { bookNear, buildOrders, mmContext, oracle, staleOrders, sweepFailures, LEVELS, type Order, type Poison } from "./mm-lib.ts";
+import { bookNear, buildOrders, mmContext, oracle, staleOrders, sweepFailures, findPanic, LEVELS, type Order, type Poison } from "./mm-lib.ts";
 
 const EVERY_MS = Number(process.env.MM_MS ?? 3000);
 const STALE_MS = Number(process.env.MM_STALE_MS ?? 30_000);
@@ -106,7 +106,7 @@ async function safeRequote(label: string) {
   for (let pass = 0; pass < 2; pass++) {
     keep = [];
     let retry = false;
-    for (const q of buildOrders(mid, inv, poison, SHRINK_AT, 0.5).orders) {
+    for (const q of buildOrders(mid, inv, avoid(), SHRINK_AT, 0.5).orders) {
       const ixs = await placeIxs([q]);
       const s = await simulate(ixs);
       if (s.ok) { keep.push(...ixs); continue; }
@@ -138,6 +138,17 @@ let n = 0, errors = 0, skipped = 0, consecutive = 0, quoting = false, stopping =
 let last = { mid: 0, inv: 0, at: 0 };
 let placed: Order[] = [], lastSweep = 0, sweptSol = 0;
 const failures = sweepFailures();
+// Copied orders a sweep found to make Phoenix panic: quotes are pinned clear of them (buildOrders), like the poison
+// orders above, but only in memory, so a restart or the daily reset forgets them. Also cleared once the order is gone.
+const panicked: Poison = { ask: Infinity, bid: -Infinity };
+const avoid = (): Poison => ({ ask: Math.min(poison.ask, panicked.ask), bid: Math.max(poison.bid, panicked.bid) });
+const panicInfo = () => [Number.isFinite(panicked.ask) ? `panic-order: ask ${panicked.ask / 100}` : "", Number.isFinite(panicked.bid) ? `panic-order: bid ${panicked.bid / 100}` : ""].filter(Boolean).join(", ");
+async function clearGonePanic() {
+  if (!Number.isFinite(panicked.ask) && !Number.isFinite(panicked.bid)) return;
+  const all = await staleOrders([], Infinity, -Infinity);
+  if (Number.isFinite(panicked.ask) && !all.asks.some(([t]) => t === panicked.ask)) { log(`panic-order: ask ${panicked.ask / 100} is gone, no longer pinned`); panicked.ask = Infinity; }
+  if (Number.isFinite(panicked.bid) && !all.bids.some(([t]) => t === panicked.bid)) { log(`panic-order: bid ${panicked.bid / 100} is gone, no longer pinned`); panicked.bid = -Infinity; }
+}
 // Take out copied orders that would make our post-only quotes slide. A failure (for example a copied order Phoenix
 // panics on) is logged and ignored: the normal requote that follows still quotes behind it.
 async function sweepStale(orders: Order[], inv: number) {
@@ -165,13 +176,24 @@ async function sweepStale(orders: Order[], inv: number) {
     log(`sweep: ${what}: ok, ${sweptSol.toFixed(2)} SOL swept since start`);
     return;
   }
+  if (!sim.ok && sim.panic) {
+    const t = await findPanic(buy ? st.asks : st.bids, async (limit, sol) => (await simulate(await sweepIxs(side, sol, limit))).panic);
+    if (t != null) {
+      if (buy) panicked.ask = Math.min(panicked.ask, t); else panicked.bid = Math.max(panicked.bid, t);
+      const name = `panic-order: ${buy ? "ask" : "bid"} ${t / 100}`;
+      log(`${name} (${sim.why.slice(0, 140)}), quotes pinned clear of it`);
+      last.at = 0; // requote now, pinned
+      await ntfy("Trest market maker: sweep stuck", `${name}. A sweep would make Phoenix panic on it; quotes are now pinned just clear of it. See mm.log.`);
+      return true;
+    }
+  }
   const why = (sim.ok ? "transaction failed" : sim.why).slice(0, 140);
   const stage = failures.fail(key);
   if (stage === "failed") log(`sweep: ${what}: FAILED (${why}), quoting behind it`);
   else if (stage === "unsweepable") log(`sweep: ${key} failed twice, marked unsweepable: only simulated from now on (${why})`);
   else if (stage === "alert") {
     log(`sweep: ${key} failed 3 sweeps in a row (${why})`);
-    await ntfy("Trest market maker: sweep stuck", `${key} failed 3 sweeps in a row: ${why}. Quotes sit behind it; ${buy ? "closing shorts and opening longs" : "closing longs and opening shorts"} may fail. See mm.log.`);
+    await ntfy("Trest market maker: sweep stuck", `${key} failed 3 sweeps in a row: ${why}. ${panicInfo()} Quotes sit behind it; ${buy ? "closing shorts and opening longs" : "closing longs and opening shorts"} may fail. See mm.log.`);
   }
 }
 process.on("SIGTERM", () => { stopping = true; });
@@ -222,6 +244,7 @@ while (!stopping) {
       const inv = await inventorySol();
       if (Date.now() - bookAt >= 5000) {
         book = await bookNear(o.ticks).catch(() => book); bookAt = Date.now();
+        await clearGonePanic().catch((e) => log(`panic-order check: ${String(e).slice(0, 160)}`));
         const empty = !book || book.bidSol3pct < 1 || book.askSol3pct < 1;
         emptySince = empty ? (emptySince ?? Date.now()) : null;
       }
@@ -229,7 +252,7 @@ while (!stopping) {
       if (canRotate && Math.abs(inv) > ROTATE_INVENTORY) rotate("rotate", `inventory ${inv} SOL is past ${ROTATE_INVENTORY}`);
       if (canRotate && emptySince && Date.now() - emptySince > SIDE_EMPTY_MS) rotate("rotate", `a side of the book has been empty near the mark for ${Math.round((Date.now() - emptySince) / 1000)}s ${JSON.stringify(book)}`);
       const mid = midFor(o.ticks, inv);
-      const { orders, pinned } = buildOrders(mid, inv, poison, SHRINK_AT);
+      const { orders, pinned } = buildOrders(mid, inv, avoid(), SHRINK_AT);
       const bestBid = Math.max(...orders.filter((q) => q.side === Side.Bid).map((q) => q.ticks)) / 100;
       const bestAsk = Math.min(...orders.filter((q) => q.side === Side.Ask).map((q) => q.ticks)) / 100;
       const info = { bid: bestBid, ask: bestAsk, mark: o.ticks / 100, spreadBpsEachSide: +((LEVELS[0][0] / o.ticks) * 1e4).toFixed(2), inventorySol: inv, depthSolEachSide: LEVELS.reduce((s, l) => s + l[1], 0), oracleAgeMs: o.ageMs, book: book ? { ...book, at: new Date(bookAt).toISOString() } : null, emptySince: emptySince ? new Date(emptySince).toISOString() : null, errors, safeMode: Date.now() < safeUntil, pinned, poison: poisonInfo(), failingSince: heal.failingSince ? new Date(heal.failingSince).toISOString() : null };
@@ -240,13 +263,14 @@ while (!stopping) {
         await new Promise((r) => setTimeout(r, Math.max(0, EVERY_MS - (Date.now() - t0))));
         continue;
       }
-      if (pinned !== wasPinned) { wasPinned = pinned; log(pinned ? `mark ${o.ticks / 100} is past a poison order ${JSON.stringify(poisonInfo())}: quotes pinned on the near side (${bestBid}/${bestAsk})` : `mark ${o.ticks / 100} is clear of poison orders: quoting around the mark`); }
+      if (pinned !== wasPinned) { wasPinned = pinned; log(pinned ? `mark ${o.ticks / 100} is past a poison order ${JSON.stringify(poisonInfo())} ${panicInfo()}: quotes pinned on the near side (${bestBid}/${bestAsk})` : `mark ${o.ticks / 100} is clear of poison orders: quoting around the mark`); }
       if (Date.now() < safeUntil) {
         if (!(await safeRequote("safe mode"))) throw new Error("safe requote failed");
       } else {
         // No flattening: inventory comes from our quotes crossing orders in the copied mainnet book, is harmless on
         // the fork (5M fork USDC behind it), and is handled by leaning prices (skew above).
-        await sweepStale(orders, inv).catch((e) => log(`sweep: ${String(e).slice(0, 160)}`));
+        // A newly found panic order: skip this requote and quote again, pinned, on the next round.
+        if (await sweepStale(orders, inv).catch((e) => { log(`sweep: ${String(e).slice(0, 160)}`); return false; })) continue;
         const r = await send(n % 100 === 0 ? `mm_requote#${n}` : "", [...cancel, ...(await placeIxs(orders))], [mm], 1_400_000, n % 100 !== 0);
         if (!r.ok) throw new Error("requote failed");
       }
