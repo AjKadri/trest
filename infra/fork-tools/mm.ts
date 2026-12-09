@@ -17,7 +17,7 @@ import { Keypair } from "@solana/web3.js";
 import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { loadOrCreateKey, localRpc, send, STATE_DIR } from "./lib.ts";
-import { bookNear, buildOrders, mmContext, oracle, LEVELS, type Poison } from "./mm-lib.ts";
+import { bookNear, buildOrders, mmContext, oracle, staleOrders, LEVELS, type Order, type Poison } from "./mm-lib.ts";
 
 const EVERY_MS = Number(process.env.MM_MS ?? 3000);
 const STALE_MS = Number(process.env.MM_STALE_MS ?? 30_000);
@@ -27,6 +27,12 @@ const STALE_MS = Number(process.env.MM_STALE_MS ?? 30_000);
 const SHRINK_AT = Number(process.env.MM_SHRINK_AT ?? 500);
 const ROTATE_INVENTORY = Number(process.env.MM_ROTATE_INVENTORY ?? 1000);
 const SIDE_EMPTY_MS = Number(process.env.MM_SIDE_EMPTY_MS ?? 30_000);
+// Copied orders on the wrong side of our quotes (stale asks below a rising mark, stale bids above a falling one) are
+// taken out with an immediate-or-cancel order, at most SWEEP_MAX_SOL per sweep and one sweep per SWEEP_EVERY_MS; the
+// inventory this adds is bounded by the rotation above. Nothing is swept above SWEEP_MAX_INVENTORY SOL.
+const SWEEP_MAX_SOL = Number(process.env.MM_SWEEP_MAX_SOL ?? 25);
+const SWEEP_EVERY_MS = Number(process.env.MM_SWEEP_EVERY_MS ?? 15_000);
+const SWEEP_MAX_INVENTORY = Number(process.env.MM_SWEEP_MAX_INVENTORY ?? 800);
 const ROTATE_COOLDOWN_MS = 5 * 60_000; // never rotate twice within 5 minutes
 const HEAL_AFTER = Number(process.env.MM_HEAL_AFTER ?? 3);
 const SAFE_MODE_MS = Number(process.env.MM_SAFE_MODE_MS ?? 600_000);
@@ -37,7 +43,7 @@ const ALERT_AFTER_MS = Number(process.env.MM_ALERT_AFTER_MS ?? 900_000);
 const keyFile = `${STATE_DIR}/keys/mm-current`;
 const KEY = existsSync(keyFile) ? readFileSync(keyFile, "utf8").trim() : "fork-mm";
 const mm: Keypair = loadOrCreateKey(KEY);
-const { A, traderAddr, cancelIxs, placeIxs, simulate, findPoison } = mmContext(mm);
+const { A, traderAddr, cancelIxs, placeIxs, sweepIxs, simulate, findPoison } = mmContext(mm);
 const log = (s: string) => console.log(`${new Date().toISOString()} mm: ${s}`);
 const atomic = (p: string, v: unknown) => { writeFileSync(`${p}.tmp`, JSON.stringify(v)); renameSync(`${p}.tmp`, p); };
 const status = (v: object) => atomic(`${STATE_DIR}/status/mm.json`, v);
@@ -130,6 +136,25 @@ const REFRESH_MS = Number(process.env.MM_REFRESH_MS ?? 30_000);
 const REQUOTE_TICKS = Number(process.env.MM_REQUOTE_TICKS ?? 2);
 let n = 0, errors = 0, skipped = 0, consecutive = 0, quoting = false, stopping = false, safeUntil = 0, wasPinned = false;
 let last = { mid: 0, inv: 0, at: 0 };
+let placed: Order[] = [], lastSweep = 0, sweptSol = 0;
+// Take out copied orders that would make our post-only quotes slide. A failure (for example a copied order Phoenix
+// panics on) is logged and ignored: the normal requote that follows still quotes behind it.
+async function sweepStale(orders: Order[], inv: number) {
+  // Until the first requote we don't know which resting orders are ours (a restart leaves the old quotes up).
+  if (!placed.length || Date.now() - lastSweep < SWEEP_EVERY_MS) return;
+  lastSweep = Date.now();
+  const topBid = Math.max(...orders.filter((q) => q.side === Side.Bid).map((q) => q.ticks));
+  const topAsk = Math.min(...orders.filter((q) => q.side === Side.Ask).map((q) => q.ticks));
+  const st = await staleOrders(placed, topBid, topAsk);
+  const side = st.askSol >= 0.01 && inv < SWEEP_MAX_INVENTORY ? Side.Bid : st.bidSol >= 0.01 && inv > -SWEEP_MAX_INVENTORY ? Side.Ask : null;
+  if (side == null) return;
+  // Phoenix market orders fill completely or fail (error 0x6002), so never ask for more than the stale depth.
+  const size = Math.floor(Math.min(SWEEP_MAX_SOL, side === Side.Bid ? st.askSol : st.bidSol) * 100) / 100;
+  if (size < 0.01) return;
+  const r = await send("mm_sweep_stale", await sweepIxs(side, size, side === Side.Bid ? topBid : topAsk), [mm], 1_400_000, true);
+  if (r.ok) sweptSol += size;
+  log(`sweep: ${side === Side.Bid ? `bought up to ${size} SOL of copied asks at or below ${topBid / 100}` : `sold up to ${size} SOL into copied bids at or above ${topAsk / 100}`} (stale ${JSON.stringify(st)}, ${sweptSol} SOL swept since start): ${r.ok ? "ok" : "FAILED, quoting behind them"}`);
+}
 process.on("SIGTERM", () => { stopping = true; });
 log(`fork-only demo liquidity, key ${KEY}, trader ${A}, levels ${JSON.stringify(LEVELS)}, poison ${JSON.stringify(poisonInfo())}${heal.failingSince ? `, failing since ${new Date(heal.failingSince).toISOString()}` : ""}`);
 
@@ -202,11 +227,13 @@ while (!stopping) {
       } else {
         // No flattening: inventory comes from our quotes crossing orders in the copied mainnet book, is harmless on
         // the fork (5M fork USDC behind it), and is handled by leaning prices (skew above).
+        await sweepStale(orders, inv).catch((e) => log(`sweep: ${String(e).slice(0, 160)}`));
         const r = await send(n % 100 === 0 ? `mm_requote#${n}` : "", [...cancel, ...(await placeIxs(orders))], [mm], 1_400_000, n % 100 !== 0);
         if (!r.ok) throw new Error("requote failed");
       }
       quoting = true;
       last = { mid, inv, at: Date.now() };
+      placed = orders;
       healed("a normal requote");
       status({ at: new Date().toISOString(), quoting, ...info, requotes: n });
       if (n % 100 === 0) log(`mark ${info.mark} quotes ${bestBid}/${bestAsk} inventory ${inv} SOL`);

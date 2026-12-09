@@ -34,6 +34,12 @@ export function mmContext(mm: Keypair) {
     }
     return out;
   }
+  // Cancel all our quotes, then an immediate-or-cancel market order that stops at `limitTicks`: buys copied asks up to
+  // that price (side Bid) or sells into copied bids down to it (side Ask). One transaction, so no gap without quotes.
+  async function sweepIxs(side: any, size: number, limitTicks: number) {
+    const packet = await px.orderPackets.buildMarketOrderPacket({ symbol: "SOL", side, baseUnits: size.toFixed(2), priceLimitUsd: (limitTicks / 100).toFixed(2) });
+    return [...(await cancelIxs()), ...(await w3(px.ixs.buildPlaceMarketOrder({ authority: A, symbol: "SOL", orderPacket: packet, traderPdaIndex: 0, traderSubaccountIndex: 0 })))];
+  }
   // Local simulation only: never changes the fork.
   async function simulate(ixs: any[]) {
     const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), ...ixs);
@@ -67,7 +73,7 @@ export function mmContext(mm: Keypair) {
     }
     return null;
   }
-  return { A, px, traderAddr, cancelIxs, placeIxs, simulate, findPoison };
+  return { A, px, traderAddr, cancelIxs, placeIxs, sweepIxs, simulate, findPoison };
 }
 
 export async function oracle() {
@@ -109,4 +115,22 @@ export async function bookNear(markTicks: number) {
     bidSol1pct: sum(bids, (t) => t >= markTicks * 0.99), askSol1pct: sum(asks, (t) => t <= markTicks * 1.01),
     bidSol3pct: sum(bids, (t) => t >= markTicks * 0.97), askSol3pct: sum(asks, (t) => t <= markTicks * 1.03),
   };
+}
+
+// Copied orders that sit on the wrong side of our quotes: asks at or below our best bid, bids at or above our best ask.
+// Post-only quotes slide behind them (they never cross), so a stale ask below a rising mark pins every bid under it
+// (9 Dec 2026: one 0.4 SOL ask at $60.84 held the bids at $60.83 once the mark passed $61.44, and closes failed).
+// `own` are the quotes we last placed: they are still resting in the book and are not stale. Returns SOL per side and
+// the price (ticks) the sweep should stop at.
+export async function staleOrders(own: Order[], topBid: number, topAsk: number) {
+  const b: any = decodeOrderbook(new Uint8Array((await fetchRaw(MARKET)).data));
+  const level = (xs: any[], side: any) => {
+    const m = new Map<number, number>();
+    for (const x of xs) { const t = Number(x.orderId.priceInTicks); m.set(t, (m.get(t) ?? 0) + Number(x.order?.numBaseLotsRemaining ?? 0) / 100); }
+    for (const q of own) if (q.side === side) m.set(q.ticks, Math.max(0, (m.get(q.ticks) ?? 0) - q.size));
+    return m;
+  };
+  const sum = (m: Map<number, number>, f: (t: number) => boolean) => +[...m].filter(([t]) => f(t)).reduce((s, [, v]) => s + v, 0).toFixed(2);
+  const asks = level(b.asks, Side.Ask), bids = level(b.bids, Side.Bid);
+  return { askSol: sum(asks, (t) => t <= topBid), bidSol: sum(bids, (t) => t >= topAsk) };
 }
