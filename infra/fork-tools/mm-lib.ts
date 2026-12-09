@@ -132,5 +132,21 @@ export async function staleOrders(own: Order[], topBid: number, topAsk: number) 
   };
   const sum = (m: Map<number, number>, f: (t: number) => boolean) => +[...m].filter(([t]) => f(t)).reduce((s, [, v]) => s + v, 0).toFixed(2);
   const asks = level(b.asks, Side.Ask), bids = level(b.bids, Side.Bid);
-  return { askSol: sum(asks, (t) => t <= topBid), bidSol: sum(bids, (t) => t >= topAsk) };
+  // askAt / bidAt: the stale order a sweep meets first (it identifies "the same order" across sweeps).
+  const at = (m: Map<number, number>, f: (t: number) => boolean) => [...m].filter(([t, v]) => f(t) && v >= 0.005).map(([t]) => t);
+  return { askSol: sum(asks, (t) => t <= topBid), bidSol: sum(bids, (t) => t >= topAsk), askAt: Math.min(...at(asks, (t) => t <= topBid)), bidAt: Math.max(...at(bids, (t) => t >= topAsk)) };
+}
+
+// Failed sweeps in a row, per order. The 2nd failure marks the order unsweepable, the 3rd raises one alert, later ones
+// are silent. A sweep that works clears the order.
+export function sweepFailures() {
+  const n = new Map<string, number>();
+  return {
+    fail(key: string): "failed" | "unsweepable" | "alert" | "quiet" {
+      const c = (n.get(key) ?? 0) + 1;
+      n.set(key, c);
+      return c === 1 ? "failed" : c === 2 ? "unsweepable" : c === 3 ? "alert" : "quiet";
+    },
+    ok(key: string) { n.delete(key); },
+  };
 }

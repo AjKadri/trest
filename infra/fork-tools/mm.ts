@@ -17,7 +17,7 @@ import { Keypair } from "@solana/web3.js";
 import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { loadOrCreateKey, localRpc, send, STATE_DIR } from "./lib.ts";
-import { bookNear, buildOrders, mmContext, oracle, staleOrders, LEVELS, type Order, type Poison } from "./mm-lib.ts";
+import { bookNear, buildOrders, mmContext, oracle, staleOrders, sweepFailures, LEVELS, type Order, type Poison } from "./mm-lib.ts";
 
 const EVERY_MS = Number(process.env.MM_MS ?? 3000);
 const STALE_MS = Number(process.env.MM_STALE_MS ?? 30_000);
@@ -137,6 +137,7 @@ const REQUOTE_TICKS = Number(process.env.MM_REQUOTE_TICKS ?? 2);
 let n = 0, errors = 0, skipped = 0, consecutive = 0, quoting = false, stopping = false, safeUntil = 0, wasPinned = false;
 let last = { mid: 0, inv: 0, at: 0 };
 let placed: Order[] = [], lastSweep = 0, sweptSol = 0;
+const failures = sweepFailures();
 // Take out copied orders that would make our post-only quotes slide. A failure (for example a copied order Phoenix
 // panics on) is logged and ignored: the normal requote that follows still quotes behind it.
 async function sweepStale(orders: Order[], inv: number) {
@@ -151,9 +152,27 @@ async function sweepStale(orders: Order[], inv: number) {
   // Phoenix market orders fill completely or fail (error 0x6002), so never ask for more than the stale depth.
   const size = Math.floor(Math.min(SWEEP_MAX_SOL, side === Side.Bid ? st.askSol : st.bidSol) * 100) / 100;
   if (size < 0.01) return;
-  const r = await send("mm_sweep_stale", await sweepIxs(side, size, side === Side.Bid ? topBid : topAsk), [mm], 1_400_000, true);
-  if (r.ok) sweptSol += size;
-  log(`sweep: ${side === Side.Bid ? `bought up to ${size} SOL of copied asks at or below ${topBid / 100}` : `sold up to ${size} SOL into copied bids at or above ${topAsk / 100}`} (stale ${JSON.stringify(st)}, ${sweptSol} SOL swept since start): ${r.ok ? "ok" : "FAILED, quoting behind them"}`);
+  const buy = side === Side.Bid;
+  const key = `copied ${buy ? "ask" : "bid"} at ${(buy ? st.askAt : st.bidAt) / 100}`;
+  const what = `${buy ? `buy ${size} SOL of copied asks at or below ${topBid / 100}` : `sell ${size} SOL into copied bids at or above ${topAsk / 100}`} (stale ${buy ? st.askSol : st.bidSol} SOL, first ${key})`;
+  // Simulated first, so a sweep that cannot work (a copied order Phoenix panics on) is never sent.
+  const ixs = await sweepIxs(side, size, buy ? topBid : topAsk);
+  const sim = await simulate(ixs);
+  const ok = sim.ok && (await send("mm_sweep_stale", ixs, [mm], 1_400_000, true)).ok;
+  if (ok) {
+    failures.ok(key);
+    sweptSol += size;
+    log(`sweep: ${what}: ok, ${sweptSol.toFixed(2)} SOL swept since start`);
+    return;
+  }
+  const why = (sim.ok ? "transaction failed" : sim.why).slice(0, 140);
+  const stage = failures.fail(key);
+  if (stage === "failed") log(`sweep: ${what}: FAILED (${why}), quoting behind it`);
+  else if (stage === "unsweepable") log(`sweep: ${key} failed twice, marked unsweepable: only simulated from now on (${why})`);
+  else if (stage === "alert") {
+    log(`sweep: ${key} failed 3 sweeps in a row (${why})`);
+    await ntfy("Trest market maker: sweep stuck", `${key} failed 3 sweeps in a row: ${why}. Quotes sit behind it; ${buy ? "closing shorts and opening longs" : "closing longs and opening shorts"} may fail. See mm.log.`);
+  }
 }
 process.on("SIGTERM", () => { stopping = true; });
 log(`fork-only demo liquidity, key ${KEY}, trader ${A}, levels ${JSON.stringify(LEVELS)}, poison ${JSON.stringify(poisonInfo())}${heal.failingSince ? `, failing since ${new Date(heal.failingSince).toISOString()}` : ""}`);
