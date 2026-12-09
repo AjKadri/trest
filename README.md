@@ -128,3 +128,25 @@ Running the fork, gateway and app yourself is described in [docs/RUNNING.md](doc
 - A mainnet launch needs a funded advance pool and an independent audit of the vault program. Phoenix confirmed a PDA can be onboarded as a trader through its SDK. On mainnet, Phoenix's onboarder performs that step; on the fork, a stand-in does, and only for vault-owned accounts. Connecting your own wallet comes with the mainnet launch.
 
 License: MIT
+
+## Post-submission fixes
+
+Made after the submission (tag `submission`). The public demo runs this branch's market maker. Only the fork's demo market
+maker changed; the **vault program, web app and docs are unchanged**. (`docs` here means the `docs/` folder and the docs
+page; this section is the only README change.)
+
+**9 December 2026**
+
+What broke:
+
+- The demo market maker stopped bidding near the price (12:38 to 12:50 UTC). A stale order copied from mainnet sat below
+  the mark, the market maker's post-only bids slid behind it, and closing a position failed.
+
+What was patched (`infra/fork-tools/`):
+
+- The market maker now takes out stale copied orders that would hold its quotes back, with a size cap, and alerts if it
+  cannot.
+- It pins its quotes clear of a copied order that makes Phoenix panic. This case was first seen on 7 December; the new
+  detection is proven in simulation (`mm-panic-test.ts`) and has not been triggered live.
+- Sweeps may fill partially, so a copied order that cannot be filled (for example a reduce-only order whose maker holds no
+  position) can no longer block them. Found and fixed before it caused an outage.
