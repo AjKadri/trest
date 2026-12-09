@@ -36,8 +36,12 @@ export function mmContext(mm: Keypair) {
   }
   // Cancel all our quotes, then an immediate-or-cancel market order that stops at `limitTicks`: buys copied asks up to
   // that price (side Bid) or sells into copied bids down to it (side Ask). One transaction, so no gap without quotes.
+  // No minimum fill: it takes what it can and removes unfillable copied orders it passes (a reduce-only ask whose maker
+  // holds nothing). With the default all-or-nothing minimum one such order failed every sweep.
   async function sweepIxs(side: any, size: number, limitTicks: number) {
     const packet = await px.orderPackets.buildMarketOrderPacket({ symbol: "SOL", side, baseUnits: size.toFixed(2), priceLimitUsd: (limitTicks / 100).toFixed(2) });
+    packet.minBaseLotsToFill = 0n;
+    packet.minQuoteLotsToFill = 0n;
     return [...(await cancelIxs()), ...(await w3(px.ixs.buildPlaceMarketOrder({ authority: A, symbol: "SOL", orderPacket: packet, traderPdaIndex: 0, traderSubaccountIndex: 0 })))];
   }
   // Local simulation only: never changes the fork.

@@ -160,7 +160,7 @@ async function sweepStale(orders: Order[], inv: number) {
   const st = await staleOrders(placed, topBid, topAsk);
   const side = st.askSol >= 0.01 && inv < SWEEP_MAX_INVENTORY ? Side.Bid : st.bidSol >= 0.01 && inv > -SWEEP_MAX_INVENTORY ? Side.Ask : null;
   if (side == null) return;
-  // Phoenix market orders fill completely or fail (error 0x6002), so never ask for more than the stale depth.
+  // Never ask for more than the stale depth; the order may fill only part of it (see sweepIxs).
   const size = Math.floor(Math.min(SWEEP_MAX_SOL, side === Side.Bid ? st.askSol : st.bidSol) * 100) / 100;
   if (size < 0.01) return;
   const buy = side === Side.Bid;
@@ -169,11 +169,14 @@ async function sweepStale(orders: Order[], inv: number) {
   // Simulated first, so a sweep that cannot work (a copied order Phoenix panics on) is never sent.
   const ixs = await sweepIxs(side, size, buy ? topBid : topAsk);
   const sim = await simulate(ixs);
-  const ok = sim.ok && (await send("mm_sweep_stale", ixs, [mm], 1_400_000, true)).ok;
-  if (ok) {
+  const sent = sim.ok && (await send("mm_sweep_stale", ixs, [mm], 1_400_000, true)).ok;
+  // A partial sweep succeeds even if it takes nothing, so it counts only if stale depth left the book.
+  const after = sent ? await staleOrders([], topBid, topAsk) : null;
+  const cleared = after ? +((buy ? st.askSol - after.askSol : st.bidSol - after.bidSol)).toFixed(2) : 0;
+  if (cleared > 0) {
     failures.ok(key);
-    sweptSol += size;
-    log(`sweep: ${what}: ok, ${sweptSol.toFixed(2)} SOL swept since start`);
+    sweptSol += cleared;
+    log(`sweep: ${what}: ok, ${cleared} SOL cleared, ${sweptSol.toFixed(2)} SOL since start`);
     return;
   }
   if (!sim.ok && sim.panic) {
@@ -187,7 +190,7 @@ async function sweepStale(orders: Order[], inv: number) {
       return true;
     }
   }
-  const why = (sim.ok ? "transaction failed" : sim.why).slice(0, 140);
+  const why = (sim.ok ? (sent ? "nothing left the book" : "transaction failed") : sim.why).slice(0, 140);
   const stage = failures.fail(key);
   if (stage === "failed") log(`sweep: ${what}: FAILED (${why}), quoting behind it`);
   else if (stage === "unsweepable") log(`sweep: ${key} failed twice, marked unsweepable: only simulated from now on (${why})`);
