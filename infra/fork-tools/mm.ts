@@ -29,10 +29,11 @@ const ROTATE_INVENTORY = Number(process.env.MM_ROTATE_INVENTORY ?? 1000);
 const SIDE_EMPTY_MS = Number(process.env.MM_SIDE_EMPTY_MS ?? 30_000);
 // Copied orders on the wrong side of our quotes (stale asks below a rising mark, stale bids above a falling one) are
 // taken out with an immediate-or-cancel order, at most SWEEP_MAX_SOL per sweep and one sweep per SWEEP_EVERY_MS; the
-// inventory this adds is bounded by the rotation above. Nothing is swept above SWEEP_MAX_INVENTORY SOL.
-const SWEEP_MAX_SOL = Number(process.env.MM_SWEEP_MAX_SOL ?? 25);
+// inventory this adds is bounded by the rotation above. SWEEP_MAX_INVENTORY must stay above ROTATE_INVENTORY: at 800 the
+// sweeps stopped before the rotation could fire and a 2,000 SOL copied bid kept the asks away (10 Dec 2026).
+const SWEEP_MAX_SOL = Number(process.env.MM_SWEEP_MAX_SOL ?? 100);
 const SWEEP_EVERY_MS = Number(process.env.MM_SWEEP_EVERY_MS ?? 15_000);
-const SWEEP_MAX_INVENTORY = Number(process.env.MM_SWEEP_MAX_INVENTORY ?? 800);
+const SWEEP_MAX_INVENTORY = Number(process.env.MM_SWEEP_MAX_INVENTORY ?? 1100);
 const ROTATE_COOLDOWN_MS = 5 * 60_000; // never rotate twice within 5 minutes
 const HEAL_AFTER = Number(process.env.MM_HEAL_AFTER ?? 3);
 const SAFE_MODE_MS = Number(process.env.MM_SAFE_MODE_MS ?? 600_000);
