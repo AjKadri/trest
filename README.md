@@ -131,8 +131,8 @@ License: MIT
 
 ## Post-submission fixes
 
-Made after the submission (tag `submission`). The public demo runs this branch's market maker. Only the fork's demo market
-maker changed; the **vault program, web app and docs are unchanged**. (`docs` here means the `docs/` folder and the docs
+Made after the submission (tag `submission`). The public demo runs this branch's demo infrastructure. Only the fork's
+demo market maker and its helper scripts changed; the **vault program, web app and docs are unchanged**. (`docs` here means the `docs/` folder and the docs
 page; this section is the only README change.)
 
 **9 December 2026**
@@ -150,3 +150,7 @@ What was patched (`infra/fork-tools/`):
   detection is proven in simulation (`mm-panic-test.ts`) and has not been triggered live.
 - Sweeps may fill partially, so a copied order that cannot be filled (for example a reduce-only order whose maker holds no
   position) can no longer block them. Found and fixed before it caused an outage.
+
+**10 December 2026**
+
+10 Dec: demo down 07:14–07:55 Lagos after an OS update restarted the fork; the watchdog now rebuilds a blank fork, and sh-fork is excluded from automatic restarts.
