@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Trest · Trade with your staking rewards</title>
-    <meta name="description" content="Trade on Phoenix with an advance on your future staking rewards, while your staked SOL keeps earning. Live on a mainnet fork with test funds." />
+    <meta name="description" content="Trade on Phoenix with an advance on your future staking rewards, while your staked SOL keeps earning. The live demo has ended." />
     <meta name="theme-color" content="#eef5f7" />
     <link rel="icon" href="/favicon.ico?v=2" sizes="32x32" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
@@ -13,7 +13,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Trest" />
     <meta property="og:title" content="Trest · Your SOL is working. Now it can trade too." />
-    <meta property="og:description" content="Trade with your staking rewards while your stake rests. Runs on Phoenix on Solana; demo on a mainnet fork." />
+    <meta property="og:description" content="Trade with your staking rewards while your stake rests. Ran on Phoenix on Solana; the demo on a mainnet fork has ended." />
     <meta property="og:url" content="https://trest-finance.vercel.app/" />
     <meta property="og:image" content="https://trest-finance.vercel.app/og.png" />
     <meta property="og:image:width" content="1200" />
@@ -36,7 +36,7 @@
           <a href="#faq">FAQ</a>
           <a href="/docs/">Docs</a>
         </nav>
-        <a class="btn btn-primary navcta" href="/app/">Open app <span aria-hidden="true">→</span></a>
+        <a class="btn btn-primary navcta" href="https://youtu.be/v8G6XOGYBdc">Watch the video <span aria-hidden="true">→</span></a>
       </div>
     </header>
 
@@ -48,7 +48,7 @@
           <h1>Your SOL is working. Now it can trade too.</h1>
           <p class="lede">Trade with your staking rewards while your stake rests.</p>
           <div class="row">
-            <a class="btn btn-primary" href="/app/">Open app <span aria-hidden="true">→</span></a>
+            <a class="btn btn-primary" href="https://youtu.be/v8G6XOGYBdc">Watch the video <span aria-hidden="true">→</span></a>
             <a class="btn btn-secondary" href="https://github.com/AjKadri/trest" rel="noopener">GitHub</a>
           </div>
           <p class="proofline"><span class="num" data-count="12">12</span> integration tests pass against the real Phoenix, Jito and Ember programs. <a href="#proof">See the proof</a></p>
@@ -89,8 +89,6 @@
             <h2>Keep your stake out of the trade.</h2>
           </div>
           <div class="stack">
-            <p class="stat-xl"><span class="num" id="staked" data-count="0">…</span> <span class="unit">SOL</span></p>
-            <p class="small" id="staked-src">staked on Solana right now, read from mainnet.</p>
             <p class="lede">{{PROBLEM}}</p>
           </div>
         </div>
@@ -157,7 +155,7 @@
           <article class="tile reveal"><h3>Profits are yours</h3><p>When your position is closed, anything above the advance can be withdrawn to your wallet.</p></article>
           <article class="tile reveal"><h3>Binding exit quote</h3><p>Leaving early shows the exact amount back. You lock a minimum; if the price moves against you, the exit is refused and nothing changes.</p></article>
           <article class="tile reveal"><h3>Press and hold to confirm</h3><p>Every advance and trade is confirmed by holding, with the worst case shown in plain words while you hold.</p></article>
-          <article class="tile t-wide reveal accent"><h3>Runs on Phoenix's real program, on a mainnet fork</h3><p>Trades go to the live Phoenix perpetuals program on Solana, here on a mainnet fork with test funds, using real market data.</p></article>
+          <article class="tile t-wide reveal accent"><h3>Ran on Phoenix's real program, on a mainnet fork</h3><p>Trades went to the live Phoenix perpetuals program on Solana, on a mainnet fork with test funds, using real market data.</p></article>
         </div>
       </section>
 
@@ -173,10 +171,7 @@
           </div>
           <p class="lede">Total-loss test (the test's own numbers, not Maya's): after 17 losing trades left <span class="num">$0.44</span> of a <span class="num">$40</span> advance, settling still returned the full <span class="num">26.30</span> SOL deposit value plus leftover rewards, and the pool received exactly its repayment target.</p>
           <div class="txlist">
-            <h3>Real transactions on today's fork</h3>
-            <ul id="txs"><li class="small">Loading today's transactions…</li></ul>
-            <p class="small">{{PROOF_NOTE}}</p>
-            <p class="small">Each opens the in-app transaction view, read from the fork's own RPC. The fork resets daily at 00:00 UTC, so these are refreshed after every reset.</p>
+            <p class="small">The live demo has ended. These checks ran on the demo fork, which is now switched off. The tests and code are on <a href="https://github.com/AjKadri/trest" rel="noopener">GitHub</a>.</p>
           </div>
         </div>
       </section>
@@ -188,7 +183,7 @@
             <p class="eyebrow">For developers</p>
             <h2>Read an exit quote in four lines.</h2>
             <p class="lede">The vault exposes a read-only view: simulate it and get the exact early-exit split. Same client the app uses.</p>
-            <p class="small">Program <code class="num">5ACzNshMjY5EAUC66kmAjtUuKgbh8rAs8vmk3neYmASq</code> on the fork · RPC <code class="num">https://trest-api.ajkadri.dev</code></p>
+            <p class="small">Program <code class="num">5ACzNshMjY5EAUC66kmAjtUuKgbh8rAs8vmk3neYmASq</code>, run on the demo fork (now switched off).</p>
             <p><a class="btn btn-secondary" href="https://github.com/AjKadri/trest" rel="noopener">GitHub</a></p>
           </div>
 <pre class="code" aria-label="Code example"><code>import { addresses, exitQuote } from "./client.ts";
@@ -204,8 +199,8 @@ console.log(q.jitosolToUser, q.usdcToPool, q.price);</code></pre>
         <p class="eyebrow">FAQ &amp; limitations</p>
         <h2>Straight answers.</h2>
         <div id="limits" class="limits"><h3>Limits, one line each</h3><ul><li>{{D1}}</li><li>{{D2}}</li><li>{{D3}}</li><li>{{D4}}</li><li>{{D11}}</li><li>{{D10}}</li></ul></div>
-        <details><summary>Is this live on mainnet?</summary><p>Not yet. Trest runs on a fork of Solana mainnet with test funds. The real Phoenix and Jito programs run on it, with prices copied from mainnet. The fork resets daily at 00:00 UTC, so test wallets and advances start fresh each day.</p></details>
-        <details><summary>Why a fork?</summary><p>It runs the same programs and market data as mainnet, so every rule is exercised for real, without anyone risking real money while Trest is being built.</p></details>
+        <details><summary>Is this live on mainnet?</summary><p>No. Trest ran on a fork of Solana mainnet with test funds, using the real Phoenix and Jito programs and prices copied from mainnet. The demo has ended.</p></details>
+        <details><summary>Why a fork?</summary><p>It ran the same programs and market data as mainnet, so every rule was exercised for real, without anyone risking real money.</p></details>
         <details><summary>Is time sped up anywhere?</summary><p>Only in tests, to check settlement after months of rewards. {{D12}}</p></details>
         <details><summary>When is my advance repaid?</summary><p>When your stake's rewards have covered the advance plus a {{MAYA_FEE}} fee. Rewards arrive once per epoch, about every 2 days. If rates drop, the end date moves later; your deposit is never reduced to make up for it unless you choose to leave early. {{ESTIMATE_NOTE}}</p></details>
         <details><summary>{{NATIVE_FAQ_Q}}</summary><p>{{NATIVE_FAQ_A}}</p></details>
@@ -215,8 +210,8 @@ console.log(q.jitosolToUser, q.usdcToPool, q.price);</code></pre>
       <section class="cta reveal">
         <div class="wrap">
           <h2>Let your stake rest. Trade with its rewards.</h2>
-          <p class="lede">A test wallet is made in your browser and funded with test SOL and JitoSOL. No sign-up.</p>
-          <a class="btn btn-primary" href="/app/">Open app <span aria-hidden="true">→</span></a>
+          <p class="lede">The live demo has ended. Watch the video or read the docs.</p>
+          <a class="btn btn-primary" href="https://youtu.be/v8G6XOGYBdc">Watch the video <span aria-hidden="true">→</span></a>
         </div>
       </section>
     </main>
@@ -225,7 +220,6 @@ console.log(q.jitosolToUser, q.usdcToPool, q.price);</code></pre>
       <div class="wrap footrow">
         <a class="wordmark" href="/">Trest<i>.</i></a>
         <nav aria-label="Footer">
-          <a href="/app/">App</a>
           <a href="/docs/">Docs</a>
           <a href="https://github.com/AjKadri/trest" rel="noopener">GitHub</a>
           <a href="https://youtu.be/v8G6XOGYBdc">Video</a>

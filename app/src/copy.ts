@@ -2,20 +2,20 @@
 // page and the docs page get the same strings at build time (site/vite.config.ts replaces {{KEY}} in the HTML).
 // Do not retype these anywhere else. Wording is plain: what it is and what it means for the user.
 export const COPY = {
-  BADGE_LONG: "Live on a Solana mainnet fork · test funds · resets daily 00:00 UTC",
-  BADGE_SHORT: "Mainnet fork · test funds · resets daily 00:00 UTC",
+  BADGE_LONG: "Live demo ended · ran on a Solana mainnet fork with test funds",
+  BADGE_SHORT: "Live demo ended · ran on a mainnet fork",
   BADGE_APP: "Mainnet fork · test funds",
-  D1: "Runs on a fork of Solana mainnet, using the real programs. Nothing here touches mainnet.",
+  D1: "Ran on a fork of Solana mainnet, using the real programs. Nothing there touched mainnet.",
   D2: "All funds are test funds with no real value. You never need real SOL.",
-  D3: "The fork resets every day at 00:00 UTC. Balances, positions and history start fresh, and you can start again at any time.",
-  D4: "Prices follow the live mainnet oracle. On the fork, trades fill against a demo market maker, so fills can differ from the live market.",
+  D3: "The fork reset every day at 00:00 UTC. Balances, positions and history started fresh.",
+  D4: "Prices followed the live mainnet oracle. On the fork, trades filled against a demo market maker, so fills could differ from the live market.",
   D6: "Maya is a sample user.",
   D7: "Projection from real mainnet rates",
   D8: "Illustration, not a real trade",
   D9: "Leaving early repays what your rewards haven't covered yet, from your deposit. You see the exact amount before you confirm.",
   D10: "Hackathon build, not live on mainnet.",
   D11: "JitoSOL's value can fall in a rare pool or validator incident. Trest can't cover that.",
-  D12: "On the fork, JitoSOL's rate follows mainnet's once per epoch. The fork resets daily, so an advance won't finish repaying during a demo.",
+  D12: "On the fork, JitoSOL's rate followed mainnet's once per epoch. The fork reset daily, so an advance did not finish repaying during a demo.",
   LOCK: "Your JitoSOL stays in the vault until rewards repay the advance. If staking rewards fall, that takes longer. You can leave early by repaying the rest from your deposit.",
 
   PRINCIPAL: "When rewards have repaid the advance, your JitoSOL comes back, worth at least what you deposited (measured in SOL at the start).",

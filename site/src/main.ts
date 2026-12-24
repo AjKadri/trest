@@ -74,42 +74,6 @@ document.querySelectorAll<HTMLAnchorElement>("[data-soon]").forEach((a) => {
   a.addEventListener("click", (e) => e.preventDefault());
 });
 
-// Live data: SOL staked on mainnet (hourly, read from the chain) and today's real fork transactions.
-fetch(`${API}/api/proof`).then((r) => r.json()).then((d) => {
-  const staked = document.getElementById("staked")!;
-  if (d.stake?.stakedSol) {
-    staked.dataset.count = String(d.stake.stakedSol);
-    staked.textContent = fmt(d.stake.stakedSol);
-    co.observe(staked);
-    const when = new Date(d.stake.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
-    document.getElementById("staked-src")!.innerHTML = `staked on Solana right now: the sum of activated stake across ${fmt(d.stake.validators)} validators, read from mainnet at ${when} UTC (<a href="https://solana.com/docs/rpc/http/getvoteaccounts" target="_blank" rel="noreferrer">getVoteAccounts</a>).`;
-  } else {
-    staked.closest(".stat-xl")?.remove();
-    document.getElementById("staked-src")!.textContent = "";
-  }
-  const ul = document.getElementById("txs")!;
-  const txs: { label: string; sig: string }[] = d.proof?.txs ?? [];
-  ul.innerHTML = "";
-  if (!txs.length) { ul.innerHTML = `<li class="small">Today's transactions appear a few minutes after the daily reset.</li>`; return; }
-  for (const t of txs) {
-    const li = document.createElement("li");
-    const a = document.createElement("a");
-    a.href = `/app/?tx=${encodeURIComponent(t.sig)}`; // opens the in-app transaction view, read from our fork's RPC
-    a.innerHTML = `<span>${t.label}</span><span class="sig">${t.sig.slice(0, 22)}…</span>`;
-    const copy = document.createElement("button");
-    copy.type = "button"; copy.className = "copysig"; copy.textContent = "Copy signature";
-    copy.addEventListener("click", () => navigator.clipboard?.writeText(t.sig).then(() => { copy.textContent = "Copied"; setTimeout(() => (copy.textContent = "Copy signature"), 1400); }));
-    li.append(a, copy); ul.append(li);
-  }
-  const at = d.proof?.at ? new Date(d.proof.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) : null;
-  if (at) { const li = document.createElement("li"); li.className = "small"; li.textContent = `Run on today's fork at ${at} UTC, after the 00:00 UTC reset.`; ul.append(li); }
-  for (const r of d.proof?.rejected ?? []) { const li = document.createElement("li"); li.className = "small"; li.textContent = `✓ ${r}`; ul.append(li); }
-}).catch(() => {
-  document.getElementById("txs")!.innerHTML = `<li class="small">Network is down, back shortly. Today's transactions will show when it is back.</li>`;
-  document.getElementById("staked")?.closest(".stat-xl")?.remove();
-  document.getElementById("staked-src")!.textContent = "";
-});
-
 // How-it-works visuals: each step has its own scene. The CSS drives the shapes; these drive the numbers.
 function runStep(n: string): () => void {
   const off: Array<() => void> = [];
