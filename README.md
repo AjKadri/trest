@@ -2,23 +2,13 @@
 
 **Trade perps on Phoenix with an advance on your future staking rewards, while your staked SOL keeps earning.**
 
-[Live app](https://trest-finance.vercel.app/app/) · [Docs](https://trest-finance.vercel.app/docs/) · [Demo video](https://youtu.be/v8G6XOGYBdc) (2:10) · Vault program `5ACzNshMjY5EAUC66kmAjtUuKgbh8rAs8vmk3neYmASq` (deployed on the demo fork)
+[Site](https://trest-finance.vercel.app) · [Docs](https://trest-finance.vercel.app/docs/) · [Demo video](https://youtu.be/v8G6XOGYBdc) (2:10) · Vault program `5ACzNshMjY5EAUC66kmAjtUuKgbh8rAs8vmk3neYmASq` (deployed on the demo fork)
+
+**The live demo has ended.** It ran on a fork of Solana mainnet through judging and was switched off on 24 December 2026. The demo video shows the full flow, and [docs/RUNNING.md](docs/RUNNING.md) explains how to run it yourself.
 
 ## Who it's for
 
 SOL stakers who want to trade without putting their stake on the line. Trest lets you trade with an advance on your stake's future rewards; the most you can lose by trading is that advance; the 3% fee is always due, and leaving early repays the rest from your deposit.
-
-## Try it in about a minute
-
-Trest runs on a fork of Solana mainnet with the real Phoenix and Jito programs and live prices. All funds are test funds, and the fork resets every day at 00:00 UTC. No wallet or sign-up is needed.
-
-1. Open https://trest-finance.vercel.app and click **Open app**.
-2. Click **Try without a wallet**. A test wallet is made in your browser and funded automatically.
-3. Keep the default deposit of **76 JitoSOL** (about 100 SOL staked).
-4. Keep the default advance of **$150** (cap about $172 at SOL ≈ $61; it moves with the SOL price) and press and hold **Hold to take $150.00 advance**.
-5. On the trade screen, keep **Long, 2 SOL** and press and hold **Hold to go long 2 SOL**.
-
-Measured on production: a trade is open about 30 s after opening the app (median of three runs at 1280 px: 30.5 s). From there you can close the trade, withdraw any profit, and see the repayment meter and an exact early-exit quote.
 
 ## How it works
 
@@ -43,7 +33,7 @@ The one mechanism, in depth: the deposit's SOL value is fixed when the advance o
 
 ## Who funds the advance
 
-- **On this demo:** Trest seeds the advance pool with fork USDC.
+- **On the demo:** Trest seeded the advance pool with fork USDC.
 - **Mainnet design:** USDC lenders deposit into the pool and earn the 3% fee on each advance, repaid in JitoSOL.
 - **Example (Maya is a sample user):** her $150 advance pays the pool a $4.50 fee. If staking rewards stayed at today's 4.8%, she would repay in about 6.3 months: about 5.7% a year for the lender. At the falling rate the app assumes, it takes about 7.1 months: about 5.1% a year. Both assume SOL stays near $61; computed with the app's term model (`termModel`, `app/src/lib.ts:140`).
 - **What protects lenders:** the 60% cap; settlement only after the pool's target is met (`lib.rs:355`); early exits repay the unpaid part from the staker's deposit (`exit`, `lib.rs:604`).
@@ -70,7 +60,7 @@ The one mechanism, in depth: the deposit's SOL value is fixed when the advance o
 | Demo market maker | Quotes SOL-PERP around the live oracle price on the fork | `infra/fork-tools/mm.ts` |
 | Reset job | Rebuilds the fork daily at 00:00 UTC and redeploys the vault | `infra/reset.sh`, `infra/boot.sh` |
 
-**Infrastructure: Helius.** The demo fork reads all mainnet state through Helius RPC: the fork itself, the Phoenix oracle copies every few seconds, and the Jito pool refresh each epoch. Thanks to Helius for the hackathon Developer plan.
+**Infrastructure: Helius.** The demo fork read all mainnet state through Helius RPC: the fork itself, the Phoenix oracle copies every few seconds, and the Jito pool refresh each epoch. Thanks to Helius for the hackathon Developer plan.
 
 ## Engineering decisions
 
@@ -88,14 +78,13 @@ The one mechanism, in depth: the deposit's SOL value is fixed when the advance o
 
 **Observed live on the demo fork** (public gateway, fresh test wallet, 7 Dec 2026): deposit 76 JitoSOL and open a $150 advance; fund it into an isolated Phoenix account owned by the vault's PDA with the user as delegate; go long 2 SOL and close; withdraw the profit; leave early with the binding quote (JitoSOL back at least the quote). Also observed live: a second advance while one is open is rejected by the vault; the delegate's withdrawal from the isolated account is rejected by Phoenix; a deposit above the wallet balance is rejected (the app shows "Not enough JitoSOL" before sending); an exit whose price moved past the confirmed minimum is refused and nothing changes. Script: `programs/vault/ts/scripts/protocol-check.ts`.
 
-**Observed on a private fork with simulated reward growth:** settlement. Reward growth is simulated only by raising the Jito stake pool's `total_lamports` (the rate the vault reads) to about 7 months of 4.8% rewards; time, Phoenix, the oracle and the vault are untouched. Settlement is refused one lamport of pool growth before the target, then pays the pool exactly its target in JitoSOL and returns the rest to the user, worth more than the deposit, plus the unused trading balance in USDC. Script: `programs/vault/ts/scripts/settle-check.ts`. On the demo fork, settlement can't happen during a demo: the fork resets daily, long before an advance is repaid.
+**Observed on a private fork with simulated reward growth:** settlement. Reward growth is simulated only by raising the Jito stake pool's `total_lamports` (the rate the vault reads) to about 7 months of 4.8% rewards; time, Phoenix, the oracle and the vault are untouched. Settlement is refused one lamport of pool growth before the target, then pays the pool exactly its target in JitoSOL and returns the rest to the user, worth more than the deposit, plus the unused trading balance in USDC. Script: `programs/vault/ts/scripts/settle-check.ts`. On the demo fork, settlement couldn't happen: the fork reset daily, long before an advance is repaid.
 
 **Covered by the integration tests only:** a total loss of the advance (test 2), a fall in JitoSOL's rate (test 6), paused config (test 10) and collateral moved to the parent account (test 12).
 
 ## Verify it
 
-- Open the live app at https://trest-finance.vercel.app/app/, click **Try without a wallet**, hold to take the default advance and hold to go long. Then open the landing page's **Proof** section. Its rows are transactions from an automated run on today's fork; each opens the in-app transaction view, read from the fork's own RPC, with a copy button for the signature.
-- Check that the fork runs the real programs. The Phoenix program [`EtrnLz…cWih`](https://explorer.solana.com/address/EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih), the stake pool program [`SPoo1K…kuHy`](https://explorer.solana.com/address/SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy) and the Jito pool [`Jito4A…Awbb`](https://explorer.solana.com/address/Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb) are the same addresses on mainnet and on the fork.
+- Check that the demo used the real programs. The Phoenix program [`EtrnLz…cWih`](https://explorer.solana.com/address/EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih), the stake pool program [`SPoo1K…kuHy`](https://explorer.solana.com/address/SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy) and the Jito pool [`Jito4A…Awbb`](https://explorer.solana.com/address/Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb) are the mainnet addresses the fork ran.
 - Run the tests with `npm test` in `programs/vault/ts` (after `cargo build-sbf` in `programs/vault`): 12 integration tests and 3 unit tests (`cargo test --lib`). Test 2 drives the trading balance to about zero with 17 losing trades and still returns the full deposit value at settlement. Test 9 shows Phoenix rejecting the delegate's withdrawal and re-delegation. Test 12 has the delegate move collateral to the parent account, then shows it still can't be withdrawn and that profit withdrawal, exit and settlement count both accounts (`programs/vault/ts/tests/vault.test.ts:85`, `:251`, `:339`).
 - Read the settlement rule: it returns `None` unless the JitoSOL left for the user is worth at least the deposit value (`programs/vault/src/lib.rs:357`).
 
@@ -111,15 +100,15 @@ cd ts && npm ci
 npm test
 ```
 
-No secrets are needed to check the build. The tests read only the cloned fixtures, and the end-to-end browser flow runs against the public demo from a fresh clone: `cd tools/e2e && npm ci && node flow.mjs --width 1280 --pace fast --out out` (needs Chrome).
+No secrets are needed to check the build. The tests read only the cloned fixtures.
 
-Running the fork, gateway and app yourself is described in [docs/RUNNING.md](docs/RUNNING.md).
+Running the fork, gateway and app yourself is described in [docs/RUNNING.md](docs/RUNNING.md). Once yours is up, the end-to-end browser flow can be pointed at it: `cd tools/e2e && npm ci && node flow.mjs --url https://<your-app>/app/ --api https://<your-gateway> --out out` (needs Chrome).
 
 ## Limitations
 
-- Hackathon build, not live on mainnet. It runs on a fork of Solana mainnet, using the real programs. Nothing here touches mainnet.
-- All funds are test funds with no real value. The fork resets every day at 00:00 UTC.
-- Prices follow the live mainnet oracle. On the fork, trades fill against a demo market maker, so fills can differ from the live market.
+- Hackathon build, not live on mainnet. The demo ran on a fork of Solana mainnet, using the real programs. Nothing here touches mainnet.
+- All funds on the demo were test funds with no real value, and the fork reset every day at 00:00 UTC.
+- Prices followed the live mainnet oracle. On the fork, trades filled against a demo market maker, so fills could differ from the live market.
 - Trest's vault program is hackathon code and hasn't been audited.
 - JitoSOL's value can fall in a rare pool or validator incident. Trest can't cover that.
 - You get JitoSOL back, not SOL. Turning it into SOL costs 0.1% if you unstake with Jito, or the exchange spread if you sell it.
@@ -131,9 +120,9 @@ License: MIT
 
 ## Post-submission fixes
 
-Made after the submission (tag `submission`). The public demo runs this branch's demo infrastructure. Only the fork's
-demo market maker and its helper scripts changed; the **vault program, web app and docs are unchanged**. (`docs` here means the `docs/` folder and the docs
-page; this section is the only README change.)
+Made after the submission (tag `submission`). The public demo ran this branch's demo infrastructure. Through judging, only the fork's
+demo market maker, its helper scripts and the watchdog changed; the **vault program is unchanged**. After judging, the web app, landing page,
+docs page and this README were updated to say the demo has ended.
 
 **9 December 2026**
 
